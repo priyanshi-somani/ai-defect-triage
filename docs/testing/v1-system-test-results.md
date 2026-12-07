@@ -16,7 +16,7 @@ This document serves as the formal **System Test Results and Baseline Verificati
 
 In accordance with course guidelines (§14), Version 1 was developed and verified as a **100% deterministic, auditable, and strictly AI-free software defect management engine**. All 12 planned GitHub implementation issues (#9 through #20) have been executed through rigorous feature branching, Conventional Commits, multi-level automated testing, and peer-reviewed Pull Requests (#8, #22, #23, #24, #25, #26, #27, #28, #29, #30, #31, #32).
 
-Every functional requirement (`FR-001` through `FR-060`), non-functional requirement (`NFR-001` through `NFR-012`), and project risk (`RISK-V1-001` through `RISK-V1-008`) has been comprehensively verified across the 61 planned test cases.
+All 46 Version 1 functional requirements (`FR-001` through `FR-060`), 11 of 12 non-functional requirements (`NFR-001`–`NFR-007`, `NFR-009`–`NFR-012`), and all 8 V1 project risks (`RISK-V1-001` through `RISK-V1-008`) were verified across the 61 planned test cases (138 automated tests). Functional search/filtering was verified (`TC-SRCH-001`–`006`), while `NFR-008`'s 5,000-defect scale benchmark remains unexecuted at 5,000-row scale (tracked transparently in [requirements-test-traceability.md](requirements-test-traceability.md) §2.9).
 
 ---
 
