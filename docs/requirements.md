@@ -169,3 +169,82 @@ Version 1 is **strictly deterministic and AI-free**.
 | Concurrency & Optimistic Lock | `FR-056` – `FR-060` | [defect-workflow.md](defect-workflow.md) §8 | `TC-CONC-001` – `TC-CONC-004` |
 | Security & Data Integrity | `NFR-001` – `NFR-006` | System-wide policy | `TC-SEC-001` – `TC-SEC-003` |
 | Performance & Testability | `NFR-007` – `NFR-012` | Quality gates | `TC-SYS-001` – `TC-SYS-004` |
+
+---
+
+## 5. Version 2 Functional Requirements (`FR-061` – `FR-085`)
+
+Version 2 extends the deterministic `v1.0.0` baseline with advisory duplicate detection, AI-assisted triage recommendations, human-in-the-loop oversight, strict output/privacy guardrails, fail-open resiliency, and empirical evaluation. Formal row-level traceability is maintained in [docs/testing/requirements-test-traceability.md](testing/requirements-test-traceability.md).
+
+### 5.1 Duplicate Detection & Human Confirmation (`FR-061` – `FR-065`)
+
+| Req ID | Requirement Statement (Actor – Behavior – Constraint) | Verification Method |
+| :--- | :--- | :--- |
+| **FR-061** | The system shall allow an authenticated user to trigger and retrieve ranked potential duplicate defect candidates for a target defect using a lightweight deterministic lexical similarity algorithm (normalized text, token overlap, TF-IDF cosine similarity, error-code overlap, and module match). | Unit / API Test |
+| **FR-062** | The system shall persist and return top-N ranked `DuplicateCandidate` records containing `similarity_score` (`0.0`–`1.0`), rank order, and human-readable overlap evidence (`matching_module`, `shared_keywords`, `shared_error_codes`, `text_similarity`). | Integration / API Test |
+| **FR-063** | The system shall never automatically close, suppress, reject creation of, mark as duplicate, or mutate authoritative `Defect` fields solely due to duplicate similarity scores (`RISK-V2-001`). | Guardrail / System Test |
+| **FR-064** | The system shall permit only `ROLE_QA_TRIAGE` or `ROLE_ADMIN` to execute `OP_CONFIRM_DUPLICATE` (confirming or dismissing a duplicate candidate), rejecting `ROLE_REPORTER` and `ROLE_DEVELOPER` with HTTP `403 Forbidden`. | Security / RBAC Test |
+| **FR-065** | Upon human confirmation or dismissal of a duplicate candidate, the system shall persist `confirmed_status`, `confirmed_by`, `confirmed_at`, and append an immutable `DefectHistory` audit entry. | Integration / Audit Test |
+
+### 5.2 AI-Assisted Advisory Triage (`FR-066` – `FR-069`)
+
+| Req ID | Requirement Statement (Actor – Behavior – Constraint) | Verification Method |
+| :--- | :--- | :--- |
+| **FR-066** | The system shall allow `ROLE_QA_TRIAGE` or `ROLE_ADMIN` to request advisory triage recommendations via `POST /api/v1/defects/{id}/ai-triage` (`OP_AI_TRIAGE`), generating recommended `severity`, `priority`, `module`, `summary`, `tags`, `confidence`, `provider`, and `model` metadata. | Integration / API Test |
+| **FR-067** | The system shall store generated recommendations in a dedicated `ai_recommendations` table initialized to status `PENDING`, strictly separated from authoritative `Defect` fields. | Integration / DB Test |
+| **FR-068** | Generating an AI recommendation shall never automatically overwrite or mutate authoritative `Defect` fields (`severity`, `priority`, `module`, `status`, or `version`). | Guardrail / API Test |
+| **FR-069** | The system shall expose endpoints to retrieve defect AI recommendations (`GET /api/v1/defects/{id}/ai-recommendations`) and aggregate human decision telemetry (`GET /api/v1/ai/telemetry`). | API Test |
+
+### 5.3 Human Oversight — Accept / Modify / Reject (`FR-070` – `FR-074`)
+
+| Req ID | Requirement Statement (Actor – Behavior – Constraint) | Verification Method |
+| :--- | :--- | :--- |
+| **FR-070** | The system shall expose `POST /api/v1/ai-recommendations/{id}/decision` restricted to `ROLE_QA_TRIAGE` or `ROLE_ADMIN`, accepting decisions `ACCEPT`, `MODIFY`, or `REJECT` (`OP_DECIDE_AI_RECOMMENDATION`) and rejecting unauthorized roles with HTTP `403 Forbidden`. | Security / API Test |
+| **FR-071** | When decision is `ACCEPT`, the system shall apply the recommended `severity`, `priority`, and/or `module` values to the `Defect` through controlled business logic while enforcing optimistic concurrency (`version` / `If-Match`, returning HTTP `409 Conflict` if stale). | Integration / Concurrency Test |
+| **FR-072** | When decision is `MODIFY`, the system shall permit the authorized human to supply modified `severity`, `priority`, and/or `module` values, apply the human-supplied values as authoritative, and record both the original AI recommendation and final human decision. | Integration / System Test |
+| **FR-073** | When decision is `REJECT`, the system shall transition recommendation status to `REJECTED`, leave all authoritative `Defect` fields and `version` unchanged, and persist rejection telemetry. | Integration / System Test |
+| **FR-074** | Every `ACCEPT`, `MODIFY`, and `REJECT` decision shall persist `decided_by`, `decided_at`, and an immutable `DefectHistory` audit record, and shall reject duplicate decision attempts on already-decided recommendations. | Audit / Negative Test |
+
+### 5.4 AI Guardrails & Output Validation (`FR-075` – `FR-077`)
+
+| Req ID | Requirement Statement (Actor – Behavior – Constraint) | Verification Method |
+| :--- | :--- | :--- |
+| **FR-075** | The system shall validate every `AIProvider` response against a strict Pydantic v2 output schema; malformed JSON or schema-violating responses shall be safely rejected and discarded without database mutation (`RISK-V2-004`). | Guardrail / Negative Test |
+| **FR-076** | The system shall validate AI-recommended `severity` and `priority` against `DefectSeverity` and `DefectPriority` domain enums, rejecting invalid values before persistence or defect application. | Unit / Guardrail Test |
+| **FR-077** | AI provider and recommendation components shall never possess direct authority to close, suppress, or bypass FSM workflow transitions on `Defect` entities. | Architectural / Guardrail Test |
+
+### 5.5 Privacy & Pre-Transmission Sanitization (`FR-078` – `FR-079`)
+
+| Req ID | Requirement Statement (Actor – Behavior – Constraint) | Verification Method |
+| :--- | :--- | :--- |
+| **FR-078** | Before transmitting defect text to any `AIProvider`, `SanitizationService` shall redact API keys/bearer tokens, passwords/secret credentials, internal/private URLs and private IP addresses, and email PII (`RISK-V2-006`). | Unit / Privacy Test |
+| **FR-079** | The system shall pass only the sanitized payload to `AIProvider` and record redaction metadata (redacted category counts) without storing unredacted secrets in AI metadata. | Spy Provider Test |
+
+### 5.6 Failure Recovery & V1 Core Isolation (`FR-080` – `FR-082`)
+
+| Req ID | Requirement Statement (Actor – Behavior – Constraint) | Verification Method |
+| :--- | :--- | :--- |
+| **FR-080** | The system shall default `AI_ENABLED=false` for safety and backward compatibility; when `AI_ENABLED=false`, AI endpoints shall return a clean disabled status while 100% of V1 defect operations remain fully functional. | Configuration / Regression Test |
+| **FR-081** | When an `AIProvider` times out (`AI_TIMEOUT_SECONDS`) or raises an exception, the system shall fail open safely without partial database commits and without blocking V1 defect creation, updating, evidence validation, or manual lifecycle transitions (`RISK-V2-005`). | Fault Injection / System Test |
+| **FR-082** | V1 core services (`auth_service`, `defect_service`, `evidence_validation_service`, `workflow_service`) shall contain zero direct imports or runtime dependencies on V2 AI modules (`TC-SYS-004` refactored). | Static AST & Isolation Test |
+
+### 5.7 Empirical Evaluation Dataset & Metrics (`FR-083` – `FR-085`)
+
+| Req ID | Requirement Statement (Actor – Behavior – Constraint) | Verification Method |
+| :--- | :--- | :--- |
+| **FR-083** | The repository shall include a version-controlled labeled dataset (`tests/datasets/v2_eval_dataset.json`) containing obvious duplicates, obvious non-duplicates, near-duplicates, same-keyword different-root-cause traps, same-component unrelated problems, paraphrased duplicates, and severity/priority/module ground-truth labels. | Dataset Audit / Test |
+| **FR-084** | The system shall provide an automated evaluation harness computing actual `TP`, `FP`, `TN`, `FN`, `Precision`, `Recall`, `F1`, `False Positive Rate`, `Severity accuracy`, `Priority accuracy`, `Module accuracy`, and human override metrics. | Evaluation Harness Test |
+| **FR-085** | Evaluation outputs in `docs/testing/v2-system-test-results.md` shall report actual measured metrics and document honest limitations of deterministic lexical/mock methods. | Report Verification |
+
+---
+
+## 6. Version 2 Non-Functional Requirements (`NFR-013` – `NFR-018`)
+
+| Req ID | Requirement Statement | Verification Metric / Method |
+| :--- | :--- | :--- |
+| **NFR-013** | All automated V1 and V2 unit, integration, evaluation, and system tests shall execute offline and deterministically using `MockAIProvider`, requiring zero internet access, API keys, or paid services. | Offline CI Execution |
+| **NFR-014** | All AI triage integrations shall route through an abstract `AIProvider` interface supporting `MockAIProvider` (default for automated tests) and optional `GeminiAIProvider` configured solely via environment variables (`AI_ENABLED`, `AI_PROVIDER`, `GEMINI_MODEL`, `GEMINI_API_KEY`, `AI_TIMEOUT_SECONDS`). | Architecture & Config Review |
+| **NFR-015** | Integrating Version 2 shall introduce zero regressions across all 138 existing Version 1 automated tests (and all 61 planned V1 cases). | Full V1 Regression Suite |
+| **NFR-016** | Combined V1 + V2 automated tests shall maintain minimum 85% statement coverage across `backend/`. | `pytest-cov` Report |
+| **NFR-017** | Version 2 database tables (`ai_recommendations`, `duplicate_candidates`) shall be managed via reversible Alembic migrations (`render_as_batch=True` on SQLite) preserving foreign key enforcement. | Migration Up/Down Test |
+| **NFR-018** | Exact test environment details (OS/build, architecture, Python, pip, SQLite, and exact installed dependency versions via `pip freeze`) shall be documented in `docs/testing/test-environment.md` and `docs/testing/requirements-v2-lock.txt`. | Environment Audit |

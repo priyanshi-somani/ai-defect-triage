@@ -228,10 +228,42 @@ def triage_defect(
 
 ---
 
-## 8. Version 2 Extensibility & AI Integration Boundary
+## 8. Version 2 Extensibility & AI Integration Architecture
 
-Version 2 will introduce AI-assisted capabilities through a separately designed integration/service layer so that the deterministic Version 1 core remains independent from external AI services. Detailed AI service contracts, provider integration, privacy controls, duplicate-detection architecture, and failure-handling mechanisms will be finalized after the Version 1 `v1.0.0` baseline is completed.
+Version 2 introduces AI-assisted capabilities through a decoupled integration/service layer so the deterministic Version 1 core (`auth_service`, `defect_service`, `evidence_validation_service`, `workflow_service`) remains 100% independent from AI modules and defaults to `AI_ENABLED=false`.
 
-During Version 1:
-- Zero AI service interfaces, prompt templates, or mock AI modules are included in the active codebase.
-- The system operates 100% deterministically with zero external heuristic or cloud model dependencies.
+### 8.1 Version 2 Component Boundaries
+
+```mermaid
+flowchart LR
+    API["AI Router (/api/v1/defects/{id}/duplicates, /ai-triage, /ai-recommendations/{id}/decision)"]
+    DupSvc["DuplicateDetectionService (TF-IDF Cosine + Keyword/Error-Code/Module)"]
+    TriSvc["AITriageService (Schema Guard + Accept/Modify/Reject + Telemetry)"]
+    SanSvc["SanitizationService (Redacts Keys, Tokens, Passwords, Private URLs/IPs, Emails)"]
+    Provider["AIProvider (Abstract Interface)"]
+    Mock["MockAIProvider (Default Offline Deterministic)"]
+    Gemini["GeminiAIProvider (Optional Live HTTP Adapter, Configurable GEMINI_MODEL)"]
+    V2DB[("V2 Tables: ai_recommendations, duplicate_candidates")]
+    V1DB[("V1 Tables: defects, defect_history")]
+
+    API --> DupSvc
+    API --> TriSvc
+    DupSvc --> V2DB
+    DupSvc --> V1DB
+    TriSvc --> SanSvc
+    SanSvc --> Provider
+    Provider --> Mock
+    Provider --> Gemini
+    TriSvc --> V2DB
+    TriSvc -->|Human ACCEPT / MODIFY Only| V1DB
+```
+
+### 8.2 Version 2 Domain Entities (Additive Schema)
+1. **`AIRecommendation` (`ai_recommendations`):** Stores advisory `severity`, `priority`, `module`, `summary`, `tags`, `confidence`, `provider`, `model`, `status` (`PENDING` | `ACCEPTED` | `MODIFIED` | `REJECTED`), human decision overrides (`decided_severity`, `decided_priority`, `decided_module`, `decision_notes`), `sanitized_payload_meta`, `decided_by`, `created_at`, `decided_at`.
+2. **`DuplicateCandidate` (`duplicate_candidates`):** Stores `source_defect_id`, `candidate_defect_id`, `similarity_score`, `explanation` (matching module, shared keywords/error codes, text similarity), `confirmed_status` (`CANDIDATE` | `CONFIRMED_DUPLICATE` | `DISMISSED`), `confirmed_by`, `confirmation_notes`, `created_at`, `confirmed_at`.
+
+### 8.3 Configuration & Resiliency Controls
+- `AI_ENABLED`: Defaults to `false` for backward compatibility; explicitly enabled in V2 tests and live demonstrations.
+- `AI_PROVIDER`: `"mock"` (default offline deterministic `MockAIProvider`) or `"gemini"` (optional live `GeminiAIProvider`).
+- `GEMINI_MODEL` & `GEMINI_API_KEY`: Supplied strictly via environment/configuration (no hardcoded model assumption, no committed secrets).
+- `AI_TIMEOUT_SECONDS`: Timeout boundary enforced on provider calls; timeouts, network failures, or schema errors fail open without impacting V1 defect workflows.

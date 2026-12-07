@@ -177,3 +177,74 @@ This matrix maps Capabilities, Requirements, Risks, and Test Cases:
    [testing/v1-system-test-results.md](testing/v1-system-test-results.md)
 3. **Completion Gate:**  
    Every test case (`TC-DEF`, `TC-EVID`, `TC-WF`, `TC-AUTH`, `TC-SRCH`, `TC-HIST`, `TC-CONC`, `TC-SEC`, `TC-SYS`) must record a status of **PASSED** before the repository is tagged **`v1.0.0`**.
+
+---
+
+## 6. Version 2 Master Test Case Catalog (35 Planned Version 2 Test Cases)
+
+Formal row-level traceability across all 61 Version 1 test cases and all 35 Version 2 test cases is maintained in [docs/testing/requirements-test-traceability.md](testing/requirements-test-traceability.md).
+
+### 6.1 Duplicate Detection & Human Confirmation (`TC-AI-DUP`)
+
+| Test ID | Test Description | Inputs / Preconditions | Expected Outcome | Verification Level |
+| :--- | :--- | :--- | :--- | :--- |
+| **TC-AI-DUP-001** | Known duplicate ranks highly | Source defect and matching duplicate defect in same module with shared symptoms/error code. | Candidate appears in top-N ranked results with high similarity score and overlap explanation. | Integration |
+| **TC-AI-DUP-002** | Unrelated defect ranks low | Source defect compared against unrelated defect in different module. | Unrelated defect has low similarity score below threshold or bottom rank. | Integration |
+| **TC-AI-DUP-003** | Keyword-overlap near-miss does not auto-mark duplicate | Two defects share surface keywords but describe distinct root causes. | Candidate may appear in ranked list, but status remains `CANDIDATE` and neither defect is marked duplicate. | Guardrail / Integration |
+| **TC-AI-DUP-004** | No automatic suppression or closure | High-similarity candidate detected on new/open defect. | Defect remains `Open`, creation is never blocked, and zero authoritative defect fields change. | Guardrail / System |
+| **TC-AI-DUP-005** | Unauthorized user cannot confirm duplicate | `ROLE_REPORTER` or `ROLE_DEVELOPER` calls duplicate confirmation endpoint. | HTTP `403 Forbidden`; candidate status unchanged. | Security |
+| **TC-AI-DUP-006** | QA/Admin duplicate confirmation is audited | `ROLE_QA_TRIAGE` or `ROLE_ADMIN` confirms/dismisses duplicate candidate. | Candidate updates to `CONFIRMED_DUPLICATE`/`DISMISSED` with `confirmed_by` and `DefectHistory` audit entry. | Integration / Audit |
+
+### 6.2 AI-Assisted Advisory Triage & Human Oversight (`TC-AI-TRI`)
+
+| Test ID | Test Description | Inputs / Preconditions | Expected Outcome | Verification Level |
+| :--- | :--- | :--- | :--- | :--- |
+| **TC-AI-TRI-001** | Advisory recommendation generation | `ROLE_QA_TRIAGE` calls `POST /api/v1/defects/{id}/ai-triage` (`AI_ENABLED=true`, `mock`). | HTTP `201`/`200`; `AIRecommendation` persisted in `PENDING` state with severity, priority, module, summary, tags, confidence, provider, model. | Integration |
+| **TC-AI-TRI-002** | Recommendation does not overwrite defect | AI recommendation generated for defect with different initial severity/priority. | `Defect` authoritative fields and `version` remain completely unchanged. | Guardrail / Integration |
+| **TC-AI-TRI-003** | Human `ACCEPT` workflow | `ROLE_QA_TRIAGE` submits `ACCEPT` decision with current `version`. | Recommendation becomes `ACCEPTED`; defect fields update; `Defect.version` increments; audit history created. | Integration |
+| **TC-AI-TRI-004** | Human `MODIFY` workflow | `ROLE_QA_TRIAGE` submits `MODIFY` with human override severity/priority/module. | Human-supplied values become authoritative on `Defect`; both original AI and final human values recorded. | Integration |
+| **TC-AI-TRI-005** | Human `REJECT` workflow | `ROLE_QA_TRIAGE` submits `REJECT` decision with rejection reason. | Recommendation becomes `REJECTED`; authoritative `Defect` fields and `version` remain unchanged; rejection telemetry recorded. | Integration |
+| **TC-AI-TRI-006** | Unauthorized decision returns `403` | `ROLE_REPORTER` or `ROLE_DEVELOPER` calls AI triage or decision endpoint. | HTTP `403 Forbidden`; no recommendation or defect mutation. | Security |
+| **TC-AI-TRI-007** | Decision history and double-decision guard | Recommendation decided (`ACCEPT`/`MODIFY`/`REJECT`), then decision re-submitted. | `DefectHistory` captures decision event; second decision attempt rejected cleanly (`400`/`409`). | Audit / Negative |
+| **TC-AI-TRI-008** | Optimistic concurrency protects recommendation application | Stale `version` / `If-Match` submitted on `ACCEPT` or `MODIFY`. | HTTP `409 Conflict` with latest defect snapshot; no silent overwrite. | Concurrency / Integration |
+
+### 6.3 AI Guardrails & Failure Recovery (`TC-AI-GRD`)
+
+| Test ID | Test Description | Inputs / Preconditions | Expected Outcome | Verification Level |
+| :--- | :--- | :--- | :--- | :--- |
+| **TC-AI-GRD-001** | Malformed AI output rejected safely | Mock/fault-injected provider returns invalid JSON or missing schema fields. | Output discarded safely with controlled error response; `Defect` and `AIRecommendation` remain intact. | Unit / Integration |
+| **TC-AI-GRD-002** | Invalid enum recommendation rejected | Provider returns `severity="Fatal"` or `priority="Urgent"`. | Strict Pydantic enum validation rejects response; no invalid values stored or applied. | Unit / Guardrail |
+| **TC-AI-GRD-003** | Provider timeout handled safely | Provider raises `AIProviderTimeoutError`. | Controlled advisory error returned; V1 defect CRUD/triage/workflow continue normally. | Resiliency / Integration |
+| **TC-AI-GRD-004** | Provider exception handled safely | Provider raises unexpected `AIProviderError` / runtime error. | Transaction rolls back cleanly; V1 defect workflow unaffected. | Resiliency / Integration |
+| **TC-AI-GRD-005** | `AI_ENABLED=false` preserves V1 workflow | Application configured with `AI_ENABLED=false`. | AI triage returns disabled status; 100% of V1 defect endpoints work normally. | Configuration / Regression |
+| **TC-AI-GRD-006** | AI cannot directly close, suppress, or update defect | Attempt to trigger defect mutation solely via AI output or duplicate score. | No direct defect status/field mutation path exists without human decision endpoint. | Architecture / Guardrail |
+
+### 6.4 Privacy & Pre-Transmission Sanitization (`TC-AI-PRIV`)
+
+| Test ID | Test Description | Inputs / Preconditions | Expected Outcome | Verification Level |
+| :--- | :--- | :--- | :--- | :--- |
+| **TC-AI-PRIV-001** | API key and bearer token redaction | Defect text contains API key (`sk-...`, `AIza...`) and `Bearer <jwt>`. | Keys and bearer tokens replaced with `[REDACTED_API_KEY]` / `[REDACTED_TOKEN]`. | Unit / Security |
+| **TC-AI-PRIV-002** | Password and secret credential redaction | Defect text contains `password=...`, `secret=...`, or DB URI credentials. | Passwords/secrets replaced with `[REDACTED_SECRET]`. | Unit / Security |
+| **TC-AI-PRIV-003** | Private/internal URL, IP, and email PII redaction | Defect text contains `http://10.0.1.5:8080/admin`, `https://intranet.corp.local`, and email PII. | Internal URLs/IPs and emails replaced with `[REDACTED_INTERNAL_URL]` / `[REDACTED_EMAIL]`. | Unit / Security |
+| **TC-AI-PRIV-004** | Spy provider verifies sanitized payload | Spy `AIProvider` captures outgoing prompt/payload for defect containing secrets. | Captured payload contains redaction markers and zero raw secrets. | Integration / Spy |
+
+### 6.5 Evaluation Dataset & Metrics (`TC-AI-EVAL`)
+
+| Test ID | Test Description | Inputs / Preconditions | Expected Outcome | Verification Level |
+| :--- | :--- | :--- | :--- | :--- |
+| **TC-AI-EVAL-001** | Duplicate confusion matrix metrics | Execute evaluation harness on `tests/datasets/v2_eval_dataset.json`. | Computes actual `TP`, `FP`, `TN`, `FN`, `Precision`, `Recall`, `F1`, and `False Positive Rate`. | Evaluation |
+| **TC-AI-EVAL-002** | Triage classification accuracy metrics | Evaluate `MockAIProvider` against labeled severity/priority/module ground truth. | Computes actual `severity_accuracy`, `priority_accuracy`, and `module_accuracy`. | Evaluation |
+| **TC-AI-EVAL-003** | Human override telemetry metrics | Execute `ACCEPT`/`MODIFY`/`REJECT` fixture cases and query telemetry. | Computes accurate acceptance, modification/override, and rejection rates. | Evaluation |
+
+### 6.6 Version 2 System Tests (`TC-V2-SYS`)
+
+| Test ID | Test Description | Inputs / Preconditions | Expected Outcome | Verification Level |
+| :--- | :--- | :--- | :--- | :--- |
+| **TC-V2-SYS-001** | Scenario 1: End-to-end duplicate detection & human confirmation | Reporter creates defect -> duplicate analysis runs -> QA reviews & confirms/dismisses. | Ranked candidates returned; zero auto-suppression; QA confirmation persisted & audited. | System |
+| **TC-V2-SYS-002** | Scenario 2: Advisory AI triage -> QA `ACCEPT` | Reporter creates defect -> AI triage runs -> QA accepts recommendation. | Authoritative fields unchanged until `ACCEPT`; applied with version increment & audit. | System |
+| **TC-V2-SYS-003** | Scenario 3: Advisory AI triage -> QA `MODIFY` | AI recommendation generated -> QA modifies severity/priority/module. | Human-edited values persisted instead of raw AI values; both audited. | System |
+| **TC-V2-SYS-004** | Scenario 4: Advisory AI triage -> QA `REJECT` | AI recommendation generated -> QA rejects recommendation. | Authoritative defect values and version unchanged; rejection telemetry persisted. | System |
+| **TC-V2-SYS-005** | Scenario 5: Malformed/invalid AI output recovery | AI provider returns malformed JSON or invalid enum. | Recommendation discarded safely; system remains healthy for V1 operations. | System |
+| **TC-V2-SYS-006** | Scenario 6: Provider timeout/outage fail-open workflow | AI provider raises timeout/connection error during triage. | V1 manual defect creation, evidence gate, workflow, and closure succeed completely. | System |
+| **TC-V2-SYS-007** | Scenario 7: End-to-end privacy sanitization | Defect contains secrets, bearer tokens, passwords, internal URLs, and PII. | Spy provider confirms sanitized payload only; raw secrets never transmitted. | System |
+| **TC-V2-SYS-008** | Scenario 8: Complete V1 + V2 regression & isolation audit | Execute all 138 V1 tests (with refactored `TC-SYS-004`) plus all V2 tests. | 100% pass rate, zero V1 regressions, statement coverage >= 85%. | System Regression |
