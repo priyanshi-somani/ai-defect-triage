@@ -4,7 +4,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from backend.config import settings
-from backend.api import health, auth, defects, duplicates
+from backend.api import health, auth, defects, duplicates, ai_triage
 from backend.services.evidence_validation_service import EvidenceQualityError
 from backend.services.defect_service import ConcurrencyConflictError
 
@@ -30,6 +30,7 @@ app.include_router(health.router, prefix=settings.API_V1_PREFIX)
 app.include_router(auth.router, prefix=settings.API_V1_PREFIX)
 app.include_router(defects.router, prefix=settings.API_V1_PREFIX)
 app.include_router(duplicates.router, prefix=settings.API_V1_PREFIX)
+app.include_router(ai_triage.router, prefix=settings.API_V1_PREFIX)
 
 
 @app.exception_handler(EvidenceQualityError)
