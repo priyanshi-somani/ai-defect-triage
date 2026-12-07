@@ -8,6 +8,7 @@ from backend.services.evidence_validation_service import (
 )
 
 from backend.services.workflow_service import WorkflowService
+from backend.services.duplicate_detection_service import DuplicateDetectionService
 
 __all__ = [
     "AuthService",
@@ -15,4 +16,5 @@ __all__ = [
     "EvidenceValidationService",
     "EvidenceQualityError",
     "WorkflowService",
+    "DuplicateDetectionService",
 ]

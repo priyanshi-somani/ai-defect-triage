@@ -21,6 +21,13 @@ from backend.schemas.ai import (
     AITriageInput,
     AIProviderTriageOutput,
 )
+from backend.schemas.duplicate import (
+    DuplicateAnalyzeRequest,
+    DuplicateAnalysisResponse,
+    DuplicateCandidateResponse,
+    DuplicateDecisionRequest,
+    DuplicateExplanation,
+)
 
 __all__ = [
     "UserRegisterRequest",
@@ -42,4 +49,9 @@ __all__ = [
     "DefectReopenRequest",
     "AITriageInput",
     "AIProviderTriageOutput",
+    "DuplicateAnalyzeRequest",
+    "DuplicateAnalysisResponse",
+    "DuplicateCandidateResponse",
+    "DuplicateDecisionRequest",
+    "DuplicateExplanation",
 ]
