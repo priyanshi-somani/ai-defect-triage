@@ -29,9 +29,9 @@ target_metadata = Base.metadata
 
 
 def get_url() -> str:
-    """Return database URL from settings if default placeholder is configured."""
+    """Return configured Alembic URL, honoring explicit overrides or falling back to settings.DATABASE_URL."""
     url = config.get_main_option("sqlalchemy.url")
-    if not url or "driver://user:pass" in url:
+    if not url or "driver://user:pass" in url or url == "sqlite:///./data/defect_triage.db":
         return settings.DATABASE_URL
     return url
 

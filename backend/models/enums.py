@@ -47,3 +47,31 @@ class AuditActionType(str, Enum):
     STATUS_CHANGED = "STATUS_CHANGED"
     ASSIGNED = "ASSIGNED"
     REOPENED = "REOPENED"
+    # Version 2 AI & duplicate audit actions
+    DUPLICATE_CONFIRMED = "DUPLICATE_CONFIRMED"
+    DUPLICATE_DISMISSED = "DUPLICATE_DISMISSED"
+    AI_RECOMMENDATION_ACCEPTED = "AI_RECOMMENDATION_ACCEPTED"
+    AI_RECOMMENDATION_MODIFIED = "AI_RECOMMENDATION_MODIFIED"
+    AI_RECOMMENDATION_REJECTED = "AI_RECOMMENDATION_REJECTED"
+
+
+class RecommendationStatus(str, Enum):
+    """Lifecycle status of an advisory V2 AI recommendation."""
+    PENDING = "PENDING"
+    ACCEPTED = "ACCEPTED"
+    MODIFIED = "MODIFIED"
+    REJECTED = "REJECTED"
+
+
+class RecommendationDecision(str, Enum):
+    """Human oversight decision options for an AI recommendation."""
+    ACCEPT = "ACCEPT"
+    MODIFY = "MODIFY"
+    REJECT = "REJECT"
+
+
+class DuplicateStatus(str, Enum):
+    """Human confirmation status for a detected duplicate defect candidate."""
+    CANDIDATE = "CANDIDATE"
+    CONFIRMED_DUPLICATE = "CONFIRMED_DUPLICATE"
+    DISMISSED = "DISMISSED"

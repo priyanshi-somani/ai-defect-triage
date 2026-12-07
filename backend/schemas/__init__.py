@@ -17,6 +17,10 @@ from backend.schemas.defect import (
     DefectCloseRequest,
     DefectReopenRequest,
 )
+from backend.schemas.ai import (
+    AITriageInput,
+    AIProviderTriageOutput,
+)
 
 __all__ = [
     "UserRegisterRequest",
@@ -36,4 +40,6 @@ __all__ = [
     "DefectResolveRequest",
     "DefectCloseRequest",
     "DefectReopenRequest",
+    "AITriageInput",
+    "AIProviderTriageOutput",
 ]
