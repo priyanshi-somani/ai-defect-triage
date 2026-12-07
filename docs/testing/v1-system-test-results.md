@@ -208,7 +208,7 @@ TOTAL                                              1277     91    93%
 - Injected simulated foreign key failures during multi-table operations trigger immediate rollback.
 - Confirmed zero orphaned rows or dangling history records.
 
-### 3. Concurrency Protection & Stale Detection (`TC-CONC-001`–`008`, `NFR-006`)
+### 3. Concurrency Protection & Stale Detection (`TC-CONC-001`–`TC-CONC-004`, `NFR-006`)
 - Multi-user race condition simulations achieved **100% conflict detection** and **0% silent data overwrites**.
 - Stale updates and transitions reject with HTTP `409 Conflict` and return the latest server-side snapshot.
 
@@ -225,7 +225,7 @@ TOTAL                                              1277     91    93%
 | **RISK-V1-001** | Invalid state transitions corrupt defect records | `TC-WF-001`–`012` | **Mitigated (100% illegal transitions blocked)** |
 | **RISK-V1-002** | Unauthorized defect modifications or privilege escalation | `TC-AUTH-001`–`010`, `TC-DEF-008`–`009` | **Mitigated (Strict RBAC guards verified)** |
 | **RISK-V1-003** | Incomplete defect evidence accepted into triage queue | `TC-EVID-001`–`007` | **Mitigated (Deterministic quality gate verified)** |
-| **RISK-V1-004** | Concurrent edits cause silent data overwriting | `TC-CONC-001`–`008`, `TC-SYS-001` | **Mitigated (Optimistic locking & 409 verified)** |
+| **RISK-V1-004** | Concurrent edits cause silent data overwriting | `TC-CONC-001`–`004`, `TC-SYS-001` | **Mitigated (Optimistic locking & 409 verified)** |
 | **RISK-V1-005** | Audit trail loss or tamper vulnerability | `TC-HIST-001`–`005`, `TC-SYS-001` | **Mitigated (Immutable chronological logging verified)** |
 | **RISK-V1-006** | Developers close or retest own defect fixes | `TC-AUTH-007`–`008`, `TC-SYS-001` | **Mitigated (Separation of duties enforced)** |
 | **RISK-V1-007** | Defect closed without verification evidence | `TC-WF-006`, `TC-SYS-001` | **Mitigated (Verification notes mandated)** |

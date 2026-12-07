@@ -200,7 +200,7 @@ This document defines the 12 discrete, testable GitHub Issues that form the impl
   1. Every update or status change verifies submitted `version` token matches database version.
   2. If version is stale, transaction aborts and returns HTTP `409 Conflict` containing the latest defect snapshot.
   3. Simulated race conditions guarantee 0% silent data overwrites.
-- **Executed Tests:** `TC-CONC-001` through `TC-CONC-008` (`tests/test_defect_concurrency.py`, 8 tests)
+- **Executed Tests:** `TC-CONC-001` through `TC-CONC-004` (`tests/test_defect_concurrency.py`, 8 automated tests including supplementary header/triage/transition checks)
 - **Dependencies:** Issue #13, #15, #18
 
 ---

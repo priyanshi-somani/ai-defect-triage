@@ -92,3 +92,19 @@ To prevent authorization bypass and maintain separation of duties, the system en
 
 5. **Auditing of Authorization Failures:**  
    Any attempt to perform an operation not permitted by the RBAC matrix must result in an immediate HTTP `403 Forbidden` response and be logged for security monitoring.
+
+---
+
+## 6. Version 2 AI Decision-Support Operations & RBAC Extensions
+
+Version 2 adds five advisory and human-oversight operations governed by the same RBAC enforcement boundaries:
+
+| Operation | Reporter | Developer | QA / Triage User | Admin | Policy Enforcement Notes (`FR-064`, `FR-066`, `FR-070`) |
+| :--- | :---: | :---: | :---: | :---: | :--- |
+| **`OP_ANALYZE_DUPLICATES`** | **ALLOWED** | **ALLOWED** | **ALLOWED** | **ALLOWED** | Any authenticated role may inspect or run read-only duplicate candidate ranking without mutating defects. |
+| **`OP_CONFIRM_DUPLICATE`** | **DENIED** | **DENIED** | **ALLOWED** | **ALLOWED** | Only QA/Triage or Admin may confirm or dismiss a duplicate candidate (`FR-064`). |
+| **`OP_AI_TRIAGE`** | **DENIED** | **DENIED** | **ALLOWED** | **ALLOWED** | Only QA/Triage or Admin may invoke advisory AI triage generation (`FR-066`). |
+| **`OP_DECIDE_AI_RECOMMENDATION`** | **DENIED** | **DENIED** | **ALLOWED** | **ALLOWED** | Only QA/Triage or Admin may `ACCEPT`, `MODIFY`, or `REJECT` an AI recommendation (`FR-070`). |
+| **`OP_VIEW_AI_TELEMETRY`** | **ALLOWED** | **ALLOWED** | **ALLOWED** | **ALLOWED** | Aggregate AI acceptance/modification/rejection telemetry is viewable by authenticated roles (`FR-069`). |
+
+> **Human-in-the-Loop Invariant:** Neither `AIProvider` nor `DuplicateDetectionService` holds a user role capable of invoking `OP_CLOSE_DEFECT`, `OP_TRIAGE_DEFECT`, or direct `Defect` field mutation. Only explicit authenticated human requests (`ROLE_QA_TRIAGE` or `ROLE_ADMIN`) trigger authoritative defect updates.
