@@ -173,6 +173,114 @@ class DefectService:
         return defect
 
     @staticmethod
+    def parse_if_match_version(if_match: Optional[str]) -> Optional[int]:
+        """Parse an HTTP If-Match header value into an integer concurrency version."""
+        if if_match is None:
+            return None
+        clean = if_match.strip().strip('"').strip("'")
+        if clean.startswith("W/"):
+            clean = clean[2:].strip('"')
+        try:
+            return int(clean)
+        except ValueError:
+            return None
+
+    @staticmethod
+    def apply_validated_field_updates(
+        db: Session,
+        defect: Defect,
+        request: DefectUpdate,
+        current_user: User,
+        submitted_version: Optional[int] = None,
+        commit: bool = True,
+    ) -> List[Tuple[str, str, str]]:
+        """Apply validated DefectUpdate fields with OCC verification and UPDATED audit deltas.
+
+        When commit=False, callers manage the outer transaction commit/rollback atomically.
+        """
+        if submitted_version is not None and submitted_version != defect.version:
+            latest_data = DefectResponse.model_validate(defect).model_dump(mode="json")
+            logger.warning(
+                "CONCURRENCY_CONFLICT: Stale update rejected on defect '%s'. DB version=%d, submitted version=%d",
+                defect.id,
+                defect.version,
+                submitted_version,
+            )
+            raise ConcurrencyConflictError(
+                message=f"Defect '{defect.id}' was modified by another transaction. Database is at version {defect.version}, but version {submitted_version} was submitted.",
+                current_version=defect.version,
+                submitted_version=submitted_version,
+                latest_defect=latest_data,
+            )
+
+        updatable_fields = [
+            "title",
+            "description",
+            "steps_to_reproduce",
+            "expected_result",
+            "actual_result",
+            "environment",
+            "module",
+            "severity",
+            "priority",
+        ]
+
+        deltas: List[Tuple[str, str, str]] = []
+        for field in updatable_fields:
+            val = getattr(request, field)
+            if val is not None:
+                new_val_str = val.value if hasattr(val, "value") else str(val)
+                old_val_str = getattr(defect, field)
+                if old_val_str != new_val_str:
+                    deltas.append((field, old_val_str, new_val_str))
+                    setattr(defect, field, new_val_str)
+
+        if deltas:
+            try:
+                db.flush()  # Increments defect.version via version_id_col
+                for field, old_v, new_v in deltas:
+                    history = DefectHistory(
+                        defect_id=defect.id,
+                        changed_by_user_id=current_user.id,
+                        action_type=AuditActionType.UPDATED.value,
+                        field_name=field,
+                        old_value=old_v,
+                        new_value=new_v,
+                        version_snapshot=defect.version,
+                    )
+                    db.add(history)
+                if commit:
+                    db.commit()
+                    db.refresh(defect)
+            except StaleDataError:
+                db.rollback()
+                latest = db.query(Defect).filter(Defect.id == defect.id).first()
+                latest_data = (
+                    DefectResponse.model_validate(latest).model_dump(mode="json")
+                    if latest
+                    else {}
+                )
+                logger.warning(
+                    "CONCURRENCY_COLLISION: StaleDataError caught on update to defect '%s'",
+                    defect.id,
+                )
+                raise ConcurrencyConflictError(
+                    message=f"Defect '{defect.id}' was concurrently modified by another transaction. Stale update rejected.",
+                    current_version=latest.version if latest else 0,
+                    submitted_version=submitted_version,
+                    latest_defect=latest_data,
+                )
+            logger.info(
+                "DEFECT_UPDATED: Defect '%s' updated by user '%s' (version=%d, changes=%d)",
+                defect.id,
+                current_user.username,
+                defect.version,
+                len(deltas),
+            )
+
+        return deltas
+
+    @staticmethod
     def update_defect(
         db: Session,
         defect_id: str,
@@ -196,32 +304,11 @@ class DefectService:
             )
 
         # Concurrency version validation (FR-056 through FR-060)
-        submitted_version = None
-        if request.version is not None:
-            submitted_version = request.version
-        elif if_match is not None:
-            clean = if_match.strip().strip('"').strip("'")
-            if clean.startswith("W/"):
-                clean = clean[2:].strip('"')
-            try:
-                submitted_version = int(clean)
-            except ValueError:
-                pass
-
-        if submitted_version is not None and submitted_version != defect.version:
-            latest_data = DefectResponse.model_validate(defect).model_dump(mode="json")
-            logger.warning(
-                "CONCURRENCY_CONFLICT: Stale update rejected on defect '%s'. DB version=%d, submitted version=%d",
-                defect.id,
-                defect.version,
-                submitted_version,
-            )
-            raise ConcurrencyConflictError(
-                message=f"Defect '{defect.id}' was modified by another transaction. Database is at version {defect.version}, but version {submitted_version} was submitted.",
-                current_version=defect.version,
-                submitted_version=submitted_version,
-                latest_defect=latest_data,
-            )
+        submitted_version = (
+            request.version
+            if request.version is not None
+            else DefectService.parse_if_match_version(if_match)
+        )
 
         # Authorization check per RBAC policy (roles-permissions.md):
         # Reporters and Developers are restricted to editing their own defects while in Open status.
@@ -263,71 +350,14 @@ class DefectService:
                     detail="Only QA/Triage or Admin roles may change defect priority.",
                 )
 
-        # Track field deltas
-        updatable_fields = [
-            "title",
-            "description",
-            "steps_to_reproduce",
-            "expected_result",
-            "actual_result",
-            "environment",
-            "module",
-            "severity",
-            "priority",
-        ]
-
-        deltas = []
-        for field in updatable_fields:
-            val = getattr(request, field)
-            if val is not None:
-                new_val_str = val.value if hasattr(val, "value") else str(val)
-                old_val_str = getattr(defect, field)
-                if old_val_str != new_val_str:
-                    deltas.append((field, old_val_str, new_val_str))
-                    setattr(defect, field, new_val_str)
-
-        if deltas:
-            try:
-                db.flush()  # Increments defect.version via version_id_col
-                for field, old_v, new_v in deltas:
-                    history = DefectHistory(
-                        defect_id=defect.id,
-                        changed_by_user_id=current_user.id,
-                        action_type=AuditActionType.UPDATED.value,
-                        field_name=field,
-                        old_value=old_v,
-                        new_value=new_v,
-                        version_snapshot=defect.version,
-                    )
-                    db.add(history)
-                db.commit()
-                db.refresh(defect)
-            except StaleDataError:
-                db.rollback()
-                latest = db.query(Defect).filter(Defect.id == defect_id).first()
-                latest_data = (
-                    DefectResponse.model_validate(latest).model_dump(mode="json")
-                    if latest
-                    else {}
-                )
-                logger.warning(
-                    "CONCURRENCY_COLLISION: StaleDataError caught on update to defect '%s'",
-                    defect_id,
-                )
-                raise ConcurrencyConflictError(
-                    message=f"Defect '{defect_id}' was concurrently modified by another transaction. Stale update rejected.",
-                    current_version=latest.version if latest else 0,
-                    submitted_version=submitted_version,
-                    latest_defect=latest_data,
-                )
-            logger.info(
-                "DEFECT_UPDATED: Defect '%s' updated by user '%s' (version=%d, changes=%d)",
-                defect.id,
-                current_user.username,
-                defect.version,
-                len(deltas),
-            )
-
+        DefectService.apply_validated_field_updates(
+            db=db,
+            defect=defect,
+            request=request,
+            current_user=current_user,
+            submitted_version=submitted_version,
+            commit=True,
+        )
         return defect
 
     @staticmethod
