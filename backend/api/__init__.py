@@ -1,5 +1,5 @@
 """API package."""
 
-from backend.api import health, auth, defects
+from backend.api import health, auth, defects, duplicates
 
-__all__ = ["health", "auth", "defects"]
+__all__ = ["health", "auth", "defects", "duplicates"]
