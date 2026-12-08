@@ -11,6 +11,7 @@ from backend.services.workflow_service import WorkflowService
 from backend.services.duplicate_detection_service import DuplicateDetectionService
 from backend.services.ai_triage_service import AITriageService
 from backend.services.sanitization_service import SanitizationService
+from backend.services.ai_evaluation import AIEvaluationService
 
 __all__ = [
     "AuthService",
@@ -21,4 +22,5 @@ __all__ = [
     "DuplicateDetectionService",
     "AITriageService",
     "SanitizationService",
+    "AIEvaluationService",
 ]

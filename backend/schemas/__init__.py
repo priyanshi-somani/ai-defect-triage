@@ -28,6 +28,20 @@ from backend.schemas.ai_triage import (
     AITelemetryResponse,
     ProviderTelemetrySummary,
 )
+from backend.schemas.ai_evaluation import (
+    CategoryMetricSummary,
+    DuplicateErrorItem,
+    DuplicateEvaluationResult,
+    EvalDefectRecord,
+    EvalDuplicatePair,
+    EvalOversightDecision,
+    EvalTriageCase,
+    EvaluationDataset,
+    EvaluationReport,
+    OversightEvaluationResult,
+    TriageEvaluationResult,
+    TriageMismatchItem,
+)
 from backend.schemas.duplicate import (
     DuplicateAnalyzeRequest,
     DuplicateAnalysisResponse,
@@ -66,4 +80,17 @@ __all__ = [
     "DuplicateCandidateResponse",
     "DuplicateDecisionRequest",
     "DuplicateExplanation",
+    "DuplicateCategory",
+    "EvalDefectRecord",
+    "EvalDuplicatePair",
+    "EvalTriageCase",
+    "EvalOversightDecision",
+    "EvaluationDataset",
+    "DuplicateErrorItem",
+    "CategoryMetricSummary",
+    "DuplicateEvaluationResult",
+    "TriageMismatchItem",
+    "TriageEvaluationResult",
+    "OversightEvaluationResult",
+    "EvaluationReport",
 ]

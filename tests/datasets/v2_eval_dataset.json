@@ -1,0 +1,734 @@
+{
+  "dataset_version": "2.0.0-eval-v1",
+  "description": "Manually labeled Version 2 reference dataset for empirical duplicate detection, MockAIProvider triage baseline, and human oversight metrics (FR-083).",
+  "defects": [
+    {
+      "id": "EVAL-001",
+      "title": "International card checkout hangs and returns HTTP 504 gateway timeout",
+      "description": "Submitting an international credit card payment in checkout causes the payment gateway client to block for 60 seconds and fail with HTTP 504 ERR_PAYMENT_TIMEOUT.",
+      "steps_to_reproduce": "1. Add item to cart.\n2. Open checkout.\n3. Submit international card.",
+      "expected_result": "Payment authorizes within 3 seconds and shows confirmation.",
+      "actual_result": "Request hangs 60 seconds and returns HTTP 504 ERR_PAYMENT_TIMEOUT.",
+      "environment": "Ubuntu 22.04 / Chrome 124 / Staging",
+      "module": "PaymentProcessing",
+      "initial_severity": "Major",
+      "initial_priority": "P2-High"
+    },
+    {
+      "id": "EVAL-002",
+      "title": "Checkout payment gateway times out with HTTP 504 on international cards",
+      "description": "International credit card orders stall for 60 seconds during payment gateway authorization and abort with HTTP 504 ERR_PAYMENT_TIMEOUT.",
+      "steps_to_reproduce": "1. Go to checkout.\n2. Enter international card.\n3. Place order.",
+      "expected_result": "Order payment completes within 3 seconds.",
+      "actual_result": "Gateway returns HTTP 504 ERR_PAYMENT_TIMEOUT after 60s.",
+      "environment": "Windows 11 / Firefox 125 / Staging",
+      "module": "PaymentProcessing",
+      "initial_severity": "Critical",
+      "initial_priority": "P1-Immediate"
+    },
+    {
+      "id": "EVAL-003",
+      "title": "JWT refresh endpoint fails with HTTP 401 ERR_JWT_EXPIRED after clock skew",
+      "description": "Authentication token refresh rejects valid sessions when server clock drift exceeds 30 seconds and returns HTTP 401 ERR_JWT_EXPIRED.",
+      "steps_to_reproduce": "1. Log in.\n2. Advance client clock 45s.\n3. Call /auth/refresh.",
+      "expected_result": "Refresh endpoint issues a new bearer token within leeway.",
+      "actual_result": "Endpoint returns HTTP 401 ERR_JWT_EXPIRED.",
+      "environment": "Linux / API Client / Staging",
+      "module": "Authentication",
+      "initial_severity": "Major",
+      "initial_priority": "P2-High"
+    },
+    {
+      "id": "EVAL-004",
+      "title": "Token refresh rejects active sessions with HTTP 401 ERR_JWT_EXPIRED",
+      "description": "Calling /auth/refresh fails with HTTP 401 ERR_JWT_EXPIRED whenever minor clock skew occurs between auth nodes.",
+      "steps_to_reproduce": "1. Authenticate user.\n2. Trigger token refresh across skewed nodes.",
+      "expected_result": "Session token refreshes cleanly.",
+      "actual_result": "Returns HTTP 401 ERR_JWT_EXPIRED.",
+      "environment": "Ubuntu 22.04 / Chrome 124 / Staging",
+      "module": "Authentication",
+      "initial_severity": "Major",
+      "initial_priority": "P2-High"
+    },
+    {
+      "id": "EVAL-005",
+      "title": "Duplicate user registration fails with SQLSTATE_23505 IntegrityError",
+      "description": "Concurrent registration requests for the same email address bypass application pre-check and crash with SQLSTATE_23505 IntegrityError instead of HTTP 409.",
+      "steps_to_reproduce": "1. Send two parallel /auth/register requests with identical email.",
+      "expected_result": "Second request returns HTTP 409 Conflict.",
+      "actual_result": "Server throws SQLSTATE_23505 IntegrityError and HTTP 500.",
+      "environment": "Ubuntu 22.04 / PostgreSQL / Staging",
+      "module": "DatabasePool",
+      "initial_severity": "Critical",
+      "initial_priority": "P1-Immediate"
+    },
+    {
+      "id": "EVAL-006",
+      "title": "Parallel account signup throws SQLSTATE_23505 IntegrityError on email",
+      "description": "Simultaneous registration calls using the same email address trigger an unhandled SQLSTATE_23505 IntegrityError instead of returning HTTP 409.",
+      "steps_to_reproduce": "1. Submit concurrent /auth/register payloads for one email.",
+      "expected_result": "Duplicate email yields HTTP 409 Conflict.",
+      "actual_result": "Unhandled SQLSTATE_23505 IntegrityError returns HTTP 500.",
+      "environment": "Linux / PostgreSQL / Staging",
+      "module": "DatabasePool",
+      "initial_severity": "Major",
+      "initial_priority": "P2-High"
+    },
+    {
+      "id": "EVAL-007",
+      "title": "Defect search with percent sign triggers incorrect SQL LIKE wildcard match",
+      "description": "Searching defects with query string containing % matches every row in the database because wildcard characters are not escaped in SearchEngine.",
+      "steps_to_reproduce": "1. Call GET /api/v1/defects?q=%.\n2. Inspect returned list.",
+      "expected_result": "Only defects containing literal '%' are returned.",
+      "actual_result": "All defects in database are returned.",
+      "environment": "Windows 11 / Edge 124 / Staging",
+      "module": "SearchEngine",
+      "initial_severity": "Major",
+      "initial_priority": "P3-Medium"
+    },
+    {
+      "id": "EVAL-008",
+      "title": "Search query with '%' wildcard returns all defect records unescaped",
+      "description": "Entering '%' in defect keyword search returns every defect because SQL LIKE wildcard symbols are passed unescaped.",
+      "steps_to_reproduce": "1. Open search.\n2. Search for '%'.",
+      "expected_result": "Matches only defects containing literal percent character.",
+      "actual_result": "Returns all defects in the repository.",
+      "environment": "macOS 14 / Safari 17 / Staging",
+      "module": "SearchEngine",
+      "initial_severity": "Major",
+      "initial_priority": "P3-Medium"
+    },
+    {
+      "id": "EVAL-009",
+      "title": "Dark mode avatar badge overlaps profile toggle on narrow viewport",
+      "description": "On 375px mobile screens the theme switch control overlaps the circular user avatar border by four pixels in UserProfile.",
+      "steps_to_reproduce": "1. Open profile.\n2. Set viewport width to 375px.",
+      "expected_result": "Theme toggle aligns beside the avatar with 8px spacing.",
+      "actual_result": "Control overlaps avatar border by 4px.",
+      "environment": "iOS 17 / Safari / Production",
+      "module": "UserProfile",
+      "initial_severity": "Trivial",
+      "initial_priority": "P4-Low"
+    },
+    {
+      "id": "EVAL-010",
+      "title": "Mobile portrait view collides appearance switch and portrait thumbnail",
+      "description": "When viewing account settings on a compact handset screen, the night-palette button sits directly on top of the circular member picture.",
+      "steps_to_reproduce": "1. Launch mobile browser.\n2. Visit account preferences.",
+      "expected_result": "Toggle button and member photo remain cleanly separated.",
+      "actual_result": "Switch covers part of the portrait ring.",
+      "environment": "Android 14 / Chrome Mobile / Production",
+      "module": "UserProfile",
+      "initial_severity": "Trivial",
+      "initial_priority": "P4-Low"
+    },
+    {
+      "id": "EVAL-011",
+      "title": "CSV export omits UTF-8 byte order mark causing garbled accents in Excel",
+      "description": "Exporting defect reports to CSV produces UTF-8 bytes without BOM, causing Microsoft Excel on Windows to misread accented characters.",
+      "steps_to_reproduce": "1. Export CSV report.\n2. Open file in Excel on Windows.",
+      "expected_result": "Accented characters render accurately in spreadsheet columns.",
+      "actual_result": "Non-ASCII glyphs render as mojibake characters.",
+      "environment": "Windows 11 / Excel 365 / Production",
+      "module": "Reporting",
+      "initial_severity": "Minor",
+      "initial_priority": "P3-Medium"
+    },
+    {
+      "id": "EVAL-012",
+      "title": "Spreadsheet download mangles international diacritics in Microsoft Office",
+      "description": "Generated tabular downloads lack a leading encoding signature so desktop spreadsheet software decodes Latin-1 incorrectly.",
+      "steps_to_reproduce": "1. Download tabular summary.\n2. Launch in desktop spreadsheet viewer.",
+      "expected_result": "Diacritic letters display legibly across all rows.",
+      "actual_result": "Unicode letters appear corrupted in cells.",
+      "environment": "Windows 11 / Office 2021 / Production",
+      "module": "Reporting",
+      "initial_severity": "Minor",
+      "initial_priority": "P3-Medium"
+    },
+    {
+      "id": "EVAL-013",
+      "title": "Email digest worker sends duplicate notifications after Redis reconnect",
+      "description": "When the Redis broker reconnects mid-batch, NotificationService replays already-dispatched alert jobs resulting in duplicate emails.",
+      "steps_to_reproduce": "1. Trigger daily digest.\n2. Restart Redis connection mid-run.",
+      "expected_result": "Each subscriber receives exactly one digest email.",
+      "actual_result": "Subscribers receive two identical digest emails.",
+      "environment": "Linux / Worker Tier / Staging",
+      "module": "NotificationService",
+      "initial_severity": "Major",
+      "initial_priority": "P2-High"
+    },
+    {
+      "id": "EVAL-014",
+      "title": "Subscribers receive repeated summary messages after queue connection drop",
+      "description": "If the in-memory broker drops and re-establishes its socket during a scheduled broadcast, users get two copies of the same bulletin.",
+      "steps_to_reproduce": "1. Start scheduled bulletin.\n2. Interrupt broker socket briefly.",
+      "expected_result": "Single delivery per recipient.",
+      "actual_result": "Recipients receive two copies of the bulletin.",
+      "environment": "Ubuntu 22.04 / Celery Worker / Staging",
+      "module": "NotificationService",
+      "initial_severity": "Major",
+      "initial_priority": "P2-High"
+    },
+    {
+      "id": "EVAL-015",
+      "title": "API gateway strips custom correlation header on 307 redirect",
+      "description": "APIGateway drops X-Correlation-ID when forwarding upstream HTTP 307 redirects, breaking distributed request tracing.",
+      "steps_to_reproduce": "1. Send request with X-Correlation-ID.\n2. Hit endpoint returning 307.",
+      "expected_result": "X-Correlation-ID is preserved across redirect hop.",
+      "actual_result": "Downstream service receives request without X-Correlation-ID.",
+      "environment": "Linux / Envoy Gateway / Staging",
+      "module": "APIGateway",
+      "initial_severity": "Minor",
+      "initial_priority": "P3-Medium"
+    },
+    {
+      "id": "EVAL-016",
+      "title": "Reverse proxy loses tracing identifier whenever upstream responds with redirect",
+      "description": "Following a temporary location response, the edge router omits the caller's diagnostic tracking tag from the forwarded call.",
+      "steps_to_reproduce": "1. Attach diagnostic tracking tag.\n2. Call route issuing temporary redirect.",
+      "expected_result": "Tracking tag reaches final backend handler.",
+      "actual_result": "Final backend handler sees empty tracking header.",
+      "environment": "Ubuntu 22.04 / Edge Proxy / Staging",
+      "module": "APIGateway",
+      "initial_severity": "Minor",
+      "initial_priority": "P3-Medium"
+    },
+    {
+      "id": "EVAL-017",
+      "title": "3DS verification step stalls foreign credit card authorization in checkout",
+      "description": "Orders using non-US Visa or Mastercard cards pause for over a minute during 3D-Secure verification before the checkout API aborts.",
+      "steps_to_reproduce": "1. Choose international card.\n2. Complete 3DS challenge.\n3. Wait for response.",
+      "expected_result": "3DS callback completes in under 5 seconds.",
+      "actual_result": "Payment call aborts after 60 seconds without confirmation.",
+      "environment": "macOS 14 / Chrome 124 / Production",
+      "module": "PaymentProcessing",
+      "initial_severity": "Critical",
+      "initial_priority": "P1-Immediate"
+    },
+    {
+      "id": "EVAL-018",
+      "title": "Session renewal fails intermittently across multi-node auth cluster",
+      "description": "Users are unexpectedly logged out during token renewal when the request lands on an auth replica whose NTP clock lags slightly.",
+      "steps_to_reproduce": "1. Log in on node A.\n2. Send renewal call to node B with 40s clock lag.",
+      "expected_result": "Session renewal succeeds across all cluster nodes.",
+      "actual_result": "User is forced back to login screen.",
+      "environment": "Linux / Kubernetes Cluster / Production",
+      "module": "Authentication",
+      "initial_severity": "Major",
+      "initial_priority": "P2-High"
+    },
+    {
+      "id": "EVAL-019",
+      "title": "Simultaneous invite acceptances create race condition on user table",
+      "description": "Double-clicking an invite link fires two parallel account creation calls that collide on unique email constraint and raise a 500 error.",
+      "steps_to_reproduce": "1. Double-click onboarding invite submit button.",
+      "expected_result": "First request creates user; duplicate request is handled gracefully.",
+      "actual_result": "Second request fails with HTTP 500 database constraint error.",
+      "environment": "Windows 11 / Chrome 124 / Production",
+      "module": "DatabasePool",
+      "initial_severity": "Critical",
+      "initial_priority": "P2-High"
+    },
+    {
+      "id": "EVAL-020",
+      "title": "Underscore character in search box acts as single-character wildcard",
+      "description": "Typing an underscore inside the defect search input matches any single character rather than literal '_' in SQLite queries.",
+      "steps_to_reproduce": "1. Search for 'ERR_'.\n2. Inspect matches without underscores.",
+      "expected_result": "Only defects containing literal underscore are returned.",
+      "actual_result": "Records matching 'ERRX' are included in results.",
+      "environment": "Ubuntu 22.04 / SQLite / Staging",
+      "module": "SearchEngine",
+      "initial_severity": "Minor",
+      "initial_priority": "P3-Medium"
+    },
+    {
+      "id": "EVAL-021",
+      "title": "Refund webhook signature check fails with HTTP 504 ERR_PAYMENT_TIMEOUT",
+      "description": "Inbound Stripe refund webhook verification fails when calling external JWKS key server because proxy drops idle connections and logs HTTP 504 ERR_PAYMENT_TIMEOUT.",
+      "steps_to_reproduce": "1. Trigger async refund webhook.\n2. Inspect webhook worker log.",
+      "expected_result": "Webhook signature verifies using cached JWKS keys.",
+      "actual_result": "Worker logs HTTP 504 ERR_PAYMENT_TIMEOUT fetching JWKS.",
+      "environment": "Linux / Webhook Worker / Staging",
+      "module": "PaymentProcessing",
+      "initial_severity": "Major",
+      "initial_priority": "P2-High"
+    },
+    {
+      "id": "EVAL-022",
+      "title": "Password reset link fails with HTTP 401 ERR_JWT_EXPIRED after password change",
+      "description": "User clicking an already-used password reset link sees generic HTTP 401 ERR_JWT_EXPIRED instead of clear message saying link was already consumed.",
+      "steps_to_reproduce": "1. Reset password.\n2. Click same reset email link a second time.",
+      "expected_result": "Displays friendly message that reset token was already used.",
+      "actual_result": "Displays raw HTTP 401 ERR_JWT_EXPIRED JSON error.",
+      "environment": "Windows 11 / Chrome 124 / Staging",
+      "module": "Authentication",
+      "initial_severity": "Minor",
+      "initial_priority": "P3-Medium"
+    },
+    {
+      "id": "EVAL-023",
+      "title": "Bulk defect import aborts with SQLSTATE_23505 IntegrityError on duplicate DEF ID",
+      "description": "Admin CLI bulk import script fails with SQLSTATE_23505 IntegrityError when an administrator passes a CSV containing duplicate DEF-XXXX primary keys.",
+      "steps_to_reproduce": "1. Run bulk import with repeated DEF-1050 row.",
+      "expected_result": "Validator skips or reports conflicting DEF ID row.",
+      "actual_result": "Import aborts with SQLSTATE_23505 IntegrityError.",
+      "environment": "Linux / Admin CLI / Staging",
+      "module": "DatabasePool",
+      "initial_severity": "Minor",
+      "initial_priority": "P4-Low"
+    },
+    {
+      "id": "EVAL-024",
+      "title": "Percent sign in saved filter URL breaks browser query string decoding",
+      "description": "Sharing a bookmarked search URL containing raw '%' in query parameter throws URIError in frontend router before calling backend SearchEngine.",
+      "steps_to_reproduce": "1. Open bookmarked URL /defects?q=%2.\n2. Observe frontend console.",
+      "expected_result": "Frontend safely URL-encodes query string.",
+      "actual_result": "Frontend throws URIError during decodeURIComponent.",
+      "environment": "macOS 14 / Chrome 124 / Staging",
+      "module": "SearchEngine",
+      "initial_severity": "Minor",
+      "initial_priority": "P3-Medium"
+    },
+    {
+      "id": "EVAL-025",
+      "title": "Sticky footer banner hides Place Order button on 1280x720 checkout screen",
+      "description": "A newly added promotional sticky cookie banner sits directly over the Place Order button, completely preventing all customers on laptops from finishing checkout.",
+      "steps_to_reproduce": "1. Open checkout at 1280x720.\n2. Try clicking Place Order.",
+      "expected_result": "Place Order button remains visible and clickable above footer.",
+      "actual_result": "Banner blocks clicks on Place Order so orders cannot complete.",
+      "environment": "Windows 11 / Chrome 124 / Production",
+      "module": "PaymentProcessing",
+      "initial_severity": "Blocker",
+      "initial_priority": "P1-Immediate"
+    },
+    {
+      "id": "EVAL-026",
+      "title": "Account lockout counter fails to reset after successful password login",
+      "description": "If a user enters two wrong passwords and then logs in correctly, the failed-attempt counter is not cleared so one later typo locks the account.",
+      "steps_to_reproduce": "1. Fail login twice.\n2. Succeed login.\n3. Fail login once.",
+      "expected_result": "Successful login resets failed attempt counter to zero.",
+      "actual_result": "Account locks immediately on next single typo.",
+      "environment": "Ubuntu 22.04 / Firefox 125 / Production",
+      "module": "Authentication",
+      "initial_severity": "Major",
+      "initial_priority": "P2-High"
+    },
+    {
+      "id": "EVAL-027",
+      "title": "Nightly connection pool metrics logger leaks idle warning every 5 minutes",
+      "description": "Background DB pool health job emits a harmless debug warning when idle connections recycle in staging.",
+      "steps_to_reproduce": "1. Leave staging idle for 10 minutes.\n2. Tail worker log.",
+      "expected_result": "Idle connection recycle logs at DEBUG level.",
+      "actual_result": "Logs benign pool timeout warning without user impact.",
+      "environment": "Linux / Staging",
+      "module": "DatabasePool",
+      "initial_severity": "Trivial",
+      "initial_priority": "P4-Low"
+    },
+    {
+      "id": "EVAL-028",
+      "title": "Search pagination footer displays plural '1 results' instead of '1 result'",
+      "description": "Minor UI grammar typo in SearchEngine pagination badge when exact single match is displayed.",
+      "steps_to_reproduce": "1. Filter defects returning 1 row.\n2. Read footer label.",
+      "expected_result": "Footer reads '1 result'.",
+      "actual_result": "Footer displays '1 results'.",
+      "environment": "Windows 11 / Chrome 124 / Production",
+      "module": "SearchEngine",
+      "initial_severity": "Trivial",
+      "initial_priority": "P4-Low"
+    }
+  ],
+  "duplicate_pairs": [
+    {
+      "pair_id": "DUP-001",
+      "source_defect_id": "EVAL-001",
+      "candidate_defect_id": "EVAL-002",
+      "category": "obvious_duplicate",
+      "is_duplicate": true,
+      "rationale": "Same international card checkout HTTP 504 ERR_PAYMENT_TIMEOUT symptom in PaymentProcessing."
+    },
+    {
+      "pair_id": "DUP-002",
+      "source_defect_id": "EVAL-003",
+      "candidate_defect_id": "EVAL-004",
+      "category": "obvious_duplicate",
+      "is_duplicate": true,
+      "rationale": "Same JWT refresh clock-skew HTTP 401 ERR_JWT_EXPIRED defect in Authentication."
+    },
+    {
+      "pair_id": "DUP-003",
+      "source_defect_id": "EVAL-005",
+      "candidate_defect_id": "EVAL-006",
+      "category": "obvious_duplicate",
+      "is_duplicate": true,
+      "rationale": "Same concurrent email signup SQLSTATE_23505 IntegrityError defect in DatabasePool."
+    },
+    {
+      "pair_id": "DUP-004",
+      "source_defect_id": "EVAL-007",
+      "candidate_defect_id": "EVAL-008",
+      "category": "obvious_duplicate",
+      "is_duplicate": true,
+      "rationale": "Same unescaped SQL LIKE '%' wildcard bug in SearchEngine."
+    },
+    {
+      "pair_id": "DUP-005",
+      "source_defect_id": "EVAL-001",
+      "candidate_defect_id": "EVAL-009",
+      "category": "obvious_non_duplicate",
+      "is_duplicate": false,
+      "rationale": "Payment gateway timeout vs mobile CSS avatar badge overlap."
+    },
+    {
+      "pair_id": "DUP-006",
+      "source_defect_id": "EVAL-003",
+      "candidate_defect_id": "EVAL-011",
+      "category": "obvious_non_duplicate",
+      "is_duplicate": false,
+      "rationale": "JWT clock skew error vs CSV UTF-8 BOM encoding issue."
+    },
+    {
+      "pair_id": "DUP-007",
+      "source_defect_id": "EVAL-005",
+      "candidate_defect_id": "EVAL-013",
+      "category": "obvious_non_duplicate",
+      "is_duplicate": false,
+      "rationale": "Signup IntegrityError vs Redis email digest replay."
+    },
+    {
+      "pair_id": "DUP-008",
+      "source_defect_id": "EVAL-007",
+      "candidate_defect_id": "EVAL-015",
+      "category": "obvious_non_duplicate",
+      "is_duplicate": false,
+      "rationale": "SQL LIKE wildcard bug vs API gateway 307 redirect header stripping."
+    },
+    {
+      "pair_id": "DUP-009",
+      "source_defect_id": "EVAL-001",
+      "candidate_defect_id": "EVAL-017",
+      "category": "near_duplicate",
+      "is_duplicate": true,
+      "rationale": "Both describe international card checkout stalling 60s on PaymentProcessing without identical error codes."
+    },
+    {
+      "pair_id": "DUP-010",
+      "source_defect_id": "EVAL-003",
+      "candidate_defect_id": "EVAL-018",
+      "category": "near_duplicate",
+      "is_duplicate": true,
+      "rationale": "Both describe session token renewal failures caused by auth node clock skew."
+    },
+    {
+      "pair_id": "DUP-011",
+      "source_defect_id": "EVAL-005",
+      "candidate_defect_id": "EVAL-019",
+      "category": "near_duplicate",
+      "is_duplicate": true,
+      "rationale": "Both describe concurrent duplicate registration hitting DB unique constraint 500 race condition."
+    },
+    {
+      "pair_id": "DUP-012",
+      "source_defect_id": "EVAL-007",
+      "candidate_defect_id": "EVAL-020",
+      "category": "near_duplicate",
+      "is_duplicate": true,
+      "rationale": "Both stem from unescaped SQL LIKE wildcard characters ('%' and '_') in SearchEngine."
+    },
+    {
+      "pair_id": "DUP-013",
+      "source_defect_id": "EVAL-001",
+      "candidate_defect_id": "EVAL-021",
+      "category": "keyword_trap",
+      "is_duplicate": false,
+      "rationale": "Shared HTTP_504 and ERR_PAYMENT_TIMEOUT strings, but EVAL-021 is async refund JWKS fetch vs synchronous card checkout."
+    },
+    {
+      "pair_id": "DUP-014",
+      "source_defect_id": "EVAL-003",
+      "candidate_defect_id": "EVAL-022",
+      "category": "keyword_trap",
+      "is_duplicate": false,
+      "rationale": "Shared HTTP_401 and ERR_JWT_EXPIRED strings, but EVAL-022 is reused password-reset UX vs active session clock skew."
+    },
+    {
+      "pair_id": "DUP-015",
+      "source_defect_id": "EVAL-005",
+      "candidate_defect_id": "EVAL-023",
+      "category": "keyword_trap",
+      "is_duplicate": false,
+      "rationale": "Shared SQLSTATE_23505 IntegrityError, but EVAL-023 is admin CSV bulk import DEF-ID collision vs user signup race."
+    },
+    {
+      "pair_id": "DUP-016",
+      "source_defect_id": "EVAL-007",
+      "candidate_defect_id": "EVAL-024",
+      "category": "keyword_trap",
+      "is_duplicate": false,
+      "rationale": "Both involve '%' in search query strings, but EVAL-024 is frontend decodeURIComponent URIError vs backend SQL LIKE."
+    },
+    {
+      "pair_id": "DUP-017",
+      "source_defect_id": "EVAL-001",
+      "candidate_defect_id": "EVAL-025",
+      "category": "same_module_unrelated",
+      "is_duplicate": false,
+      "rationale": "Both in PaymentProcessing, but EVAL-025 is sticky CSS footer covering Place Order button vs gateway timeout."
+    },
+    {
+      "pair_id": "DUP-018",
+      "source_defect_id": "EVAL-003",
+      "candidate_defect_id": "EVAL-026",
+      "category": "same_module_unrelated",
+      "is_duplicate": false,
+      "rationale": "Both in Authentication, but EVAL-026 is login lockout counter reset vs JWT refresh skew."
+    },
+    {
+      "pair_id": "DUP-019",
+      "source_defect_id": "EVAL-005",
+      "candidate_defect_id": "EVAL-027",
+      "category": "same_module_unrelated",
+      "is_duplicate": false,
+      "rationale": "Both in DatabasePool, but EVAL-027 is benign idle pool log noise vs signup IntegrityError."
+    },
+    {
+      "pair_id": "DUP-020",
+      "source_defect_id": "EVAL-007",
+      "candidate_defect_id": "EVAL-028",
+      "category": "same_module_unrelated",
+      "is_duplicate": false,
+      "rationale": "Both in SearchEngine, but EVAL-028 is pagination pluralization typo vs SQL wildcard escaping."
+    },
+    {
+      "pair_id": "DUP-021",
+      "source_defect_id": "EVAL-009",
+      "candidate_defect_id": "EVAL-010",
+      "category": "paraphrased_duplicate",
+      "is_duplicate": true,
+      "rationale": "Both describe mobile theme/night-palette toggle colliding with profile picture using disjoint vocabulary."
+    },
+    {
+      "pair_id": "DUP-022",
+      "source_defect_id": "EVAL-011",
+      "candidate_defect_id": "EVAL-012",
+      "category": "paraphrased_duplicate",
+      "is_duplicate": true,
+      "rationale": "Both describe missing UTF-8 BOM corrupting non-ASCII letters in Excel/spreadsheet downloads using synonyms."
+    },
+    {
+      "pair_id": "DUP-023",
+      "source_defect_id": "EVAL-013",
+      "candidate_defect_id": "EVAL-014",
+      "category": "paraphrased_duplicate",
+      "is_duplicate": true,
+      "rationale": "Both describe duplicate digest/bulletin delivery when worker broker reconnects, phrased with paraphrased terms."
+    },
+    {
+      "pair_id": "DUP-024",
+      "source_defect_id": "EVAL-015",
+      "candidate_defect_id": "EVAL-016",
+      "category": "paraphrased_duplicate",
+      "is_duplicate": true,
+      "rationale": "Both describe edge proxy stripping correlation/tracking header on HTTP redirect using distinct terminology."
+    }
+  ],
+  "triage_cases": [
+    {
+      "case_id": "TRI-001",
+      "defect_id": "EVAL-001",
+      "expected_severity": "Critical",
+      "expected_priority": "P1-Immediate",
+      "expected_module": "PaymentProcessing",
+      "notes": "International payment checkout HTTP 504 blocks revenue flow."
+    },
+    {
+      "case_id": "TRI-002",
+      "defect_id": "EVAL-002",
+      "expected_severity": "Critical",
+      "expected_priority": "P1-Immediate",
+      "expected_module": "PaymentProcessing",
+      "notes": "Same critical international payment timeout."
+    },
+    {
+      "case_id": "TRI-003",
+      "defect_id": "EVAL-003",
+      "expected_severity": "Major",
+      "expected_priority": "P2-High",
+      "expected_module": "Authentication",
+      "notes": "Token refresh failure affects multi-node sessions."
+    },
+    {
+      "case_id": "TRI-004",
+      "defect_id": "EVAL-005",
+      "expected_severity": "Critical",
+      "expected_priority": "P1-Immediate",
+      "expected_module": "DatabasePool",
+      "notes": "Unhandled 500 IntegrityError during account creation."
+    },
+    {
+      "case_id": "TRI-005",
+      "defect_id": "EVAL-007",
+      "expected_severity": "Major",
+      "expected_priority": "P3-Medium",
+      "expected_module": "SearchEngine",
+      "notes": "Wildcard leak degrades search accuracy without crash."
+    },
+    {
+      "case_id": "TRI-006",
+      "defect_id": "EVAL-009",
+      "expected_severity": "Trivial",
+      "expected_priority": "P4-Low",
+      "expected_module": "UserProfile",
+      "notes": "Minor mobile visual overlap with full functionality intact."
+    },
+    {
+      "case_id": "TRI-007",
+      "defect_id": "EVAL-011",
+      "expected_severity": "Minor",
+      "expected_priority": "P3-Medium",
+      "expected_module": "Reporting",
+      "notes": "CSV UTF-8 BOM omission affects Excel display only."
+    },
+    {
+      "case_id": "TRI-008",
+      "defect_id": "EVAL-013",
+      "expected_severity": "Major",
+      "expected_priority": "P2-High",
+      "expected_module": "NotificationService",
+      "notes": "Duplicate digest emails degrade user experience."
+    },
+    {
+      "case_id": "TRI-009",
+      "defect_id": "EVAL-015",
+      "expected_severity": "Minor",
+      "expected_priority": "P3-Medium",
+      "expected_module": "APIGateway",
+      "notes": "Correlation header dropped on redirect affects observability."
+    },
+    {
+      "case_id": "TRI-010",
+      "defect_id": "EVAL-017",
+      "expected_severity": "Critical",
+      "expected_priority": "P1-Immediate",
+      "expected_module": "PaymentProcessing",
+      "notes": "3DS checkout stall blocks foreign card orders in production."
+    },
+    {
+      "case_id": "TRI-011",
+      "defect_id": "EVAL-019",
+      "expected_severity": "Critical",
+      "expected_priority": "P2-High",
+      "expected_module": "DatabasePool",
+      "notes": "Onboarding 500 race condition on double-click."
+    },
+    {
+      "case_id": "TRI-012",
+      "defect_id": "EVAL-022",
+      "expected_severity": "Minor",
+      "expected_priority": "P3-Medium",
+      "expected_module": "Authentication",
+      "notes": "Unfriendly HTTP 401 message on already-used reset link."
+    },
+    {
+      "case_id": "TRI-013",
+      "defect_id": "EVAL-025",
+      "expected_severity": "Blocker",
+      "expected_priority": "P1-Immediate",
+      "expected_module": "PaymentProcessing",
+      "notes": "Sticky cookie banner blocks Place Order button for all laptop checkouts."
+    },
+    {
+      "case_id": "TRI-014",
+      "defect_id": "EVAL-026",
+      "expected_severity": "Major",
+      "expected_priority": "P2-High",
+      "expected_module": "Authentication",
+      "notes": "Stale lockout counter triggers false account lockouts."
+    },
+    {
+      "case_id": "TRI-015",
+      "defect_id": "EVAL-027",
+      "expected_severity": "Trivial",
+      "expected_priority": "P4-Low",
+      "expected_module": "DatabasePool",
+      "notes": "Benign staging pool log warning with zero functional impact."
+    },
+    {
+      "case_id": "TRI-016",
+      "defect_id": "EVAL-028",
+      "expected_severity": "Trivial",
+      "expected_priority": "P4-Low",
+      "expected_module": "SearchEngine",
+      "notes": "Cosmetic pagination pluralization typo."
+    }
+  ],
+  "oversight_decisions": [
+    {
+      "decision_id": "OVR-001",
+      "defect_id": "EVAL-001",
+      "decision": "ACCEPT",
+      "notes": "QA agrees with Critical/P1 payment timeout suggestion."
+    },
+    {
+      "decision_id": "OVR-002",
+      "defect_id": "EVAL-002",
+      "decision": "ACCEPT",
+      "notes": "QA accepts Critical/P1 recommendation."
+    },
+    {
+      "decision_id": "OVR-003",
+      "defect_id": "EVAL-003",
+      "decision": "ACCEPT",
+      "notes": "QA accepts Major/P2 recommendation."
+    },
+    {
+      "decision_id": "OVR-004",
+      "defect_id": "EVAL-005",
+      "decision": "ACCEPT",
+      "notes": "QA accepts Critical/P1 IntegrityError recommendation."
+    },
+    {
+      "decision_id": "OVR-005",
+      "defect_id": "EVAL-019",
+      "decision": "MODIFY",
+      "override_severity": "Critical",
+      "override_priority": "P2-High",
+      "notes": "QA adjusts priority from P1 to P2 since workaround exists."
+    },
+    {
+      "decision_id": "OVR-006",
+      "defect_id": "EVAL-025",
+      "decision": "MODIFY",
+      "override_severity": "Blocker",
+      "override_priority": "P1-Immediate",
+      "notes": "QA escalates checkout UI blocker to Blocker/P1."
+    },
+    {
+      "decision_id": "OVR-007",
+      "defect_id": "EVAL-022",
+      "decision": "MODIFY",
+      "override_severity": "Minor",
+      "override_priority": "P3-Medium",
+      "notes": "QA downgrades reused reset link message to Minor/P3."
+    },
+    {
+      "decision_id": "OVR-008",
+      "defect_id": "EVAL-027",
+      "decision": "REJECT",
+      "notes": "QA rejects inflated severity caused by 'timeout' keyword in benign log warning."
+    },
+    {
+      "decision_id": "OVR-009",
+      "defect_id": "EVAL-007",
+      "decision": "REJECT",
+      "notes": "QA rejects automated triage pending manual SQL escaping review."
+    },
+    {
+      "decision_id": "OVR-010",
+      "defect_id": "EVAL-011",
+      "decision": "PENDING",
+      "notes": "Awaiting triage lead review; excluded from decided denominator."
+    }
+  ]
+}
