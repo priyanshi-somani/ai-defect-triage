@@ -356,18 +356,22 @@ def test_tc_sys_003_database_transaction_rollback_on_error(db_session, make_user
 
 
 # ==============================================================================
-# TC-SYS-004: Zero AI Dependency Architectural Verification
+# TC-SYS-004: V1 Core Zero-AI Isolation & Fail-Open Architectural Verification
 # ==============================================================================
-def test_tc_sys_004_zero_ai_dependency_verification():
-    """TC-SYS-004: Zero AI dependency architectural audit (NFR-011).
+def test_tc_sys_004_zero_ai_dependency_verification(
+    client, make_user, auth_headers, monkeypatch
+):
+    """TC-SYS-004: V1 core AI-isolation and fail-open architectural audit (FR-082, NFR-011).
 
-    Performs comprehensive static and architectural inspection of the Version 1 codebase:
-        1. Validates requirements.txt contains zero external AI/LLM SDK dependencies
-           (e.g., openai, anthropic, langchain, llama-index, transformers, torch, google-generativeai).
-        2. Inspects all Python source files in backend/ ensuring zero imports of AI/LLM packages.
-        3. Verifies that all triage, evidence validation, workflow state transitions,
-           and search capabilities execute 100% deterministically without model heuristics.
+    Verifies:
+        1. requirements.txt contains zero external AI/LLM SDK dependencies.
+        2. Core V1 service and API modules contain zero imports of V2 AI modules
+           (backend.ai, ai_triage_service, sanitization_service, ai_triage) or external AI SDKs.
+        3. Full V1 defect lifecycle succeeds with zero AIProvider invocations under both
+           AI_ENABLED=false and AI_ENABLED=true with a failing/spy AI provider.
     """
+    from backend.config import settings
+
     repo_root = Path(__file__).resolve().parent.parent
 
     # 1. Dependency Audit: requirements.txt
@@ -384,6 +388,7 @@ def test_tc_sys_004_zero_ai_dependency_verification():
         "torch",
         "tensorflow",
         "google-generativeai",
+        "google-genai",
         "groq",
         "mistralai",
         "cohere",
@@ -394,31 +399,180 @@ def test_tc_sys_004_zero_ai_dependency_verification():
 
     for pkg in banned_packages:
         pattern = rf"(^|\n)\s*{re.escape(pkg)}(\s*[=><~!].*)?($|\n)"
-        assert not re.search(pattern, req_content), f"Forbidden AI/LLM dependency '{pkg}' detected in requirements.txt"
+        assert not re.search(pattern, req_content), (
+            f"Forbidden AI/LLM dependency '{pkg}' detected in requirements.txt"
+        )
 
-    # 2. Source Code Static AST Audit: backend/
-    backend_dir = repo_root / "backend"
-    python_files = list(backend_dir.rglob("*.py"))
-    assert len(python_files) > 0, "Backend Python source files must exist"
+    # 2. Static AST Import Audit of Core V1 Modules
+    v1_core_modules = [
+        repo_root / "backend" / "services" / "auth_service.py",
+        repo_root / "backend" / "services" / "defect_service.py",
+        repo_root / "backend" / "services" / "evidence_validation_service.py",
+        repo_root / "backend" / "services" / "workflow_service.py",
+        repo_root / "backend" / "api" / "auth.py",
+        repo_root / "backend" / "api" / "defects.py",
+        repo_root / "backend" / "api" / "health.py",
+    ]
 
-    banned_modules = set(banned_packages)
+    forbidden_external_roots = {pkg.replace("-", "_") for pkg in banned_packages} | {
+        "google",
+        "llama_index",
+    }
+    forbidden_internal_modules = {
+        "backend.ai",
+        "backend.services.ai_triage_service",
+        "backend.services.sanitization_service",
+        "backend.api.ai_triage",
+        "ai_triage_service",
+        "sanitization_service",
+        "ai_triage",
+    }
 
-    for py_file in python_files:
-        code = py_file.read_text(encoding="utf-8")
-        tree = ast.parse(code, filename=str(py_file))
+    def _assert_clean_import(imported_name: str, source_path: Path) -> None:
+        normalized = imported_name.lower()
+        root_pkg = normalized.split(".")[0]
+        assert root_pkg not in forbidden_external_roots, (
+            f"Forbidden external AI import '{imported_name}' detected in {source_path}"
+        )
+        for forbidden_mod in forbidden_internal_modules:
+            assert normalized != forbidden_mod and not normalized.startswith(
+                f"{forbidden_mod}."
+            ), f"Forbidden V2 AI import '{imported_name}' detected in V1 module {source_path}"
 
+    for py_file in v1_core_modules:
+        assert py_file.exists(), f"Missing expected V1 core module: {py_file}"
+        tree = ast.parse(py_file.read_text(encoding="utf-8"), filename=str(py_file))
         for node in ast.walk(tree):
             if isinstance(node, ast.Import):
                 for alias in node.names:
-                    root_pkg = alias.name.split(".")[0].lower()
-                    assert root_pkg not in banned_modules, (
-                        f"Forbidden AI package import '{alias.name}' detected in {py_file}"
-                    )
-            elif isinstance(node, ast.ImportFrom):
-                if node.module:
-                    root_pkg = node.module.split(".")[0].lower()
-                    assert root_pkg not in banned_modules, (
-                        f"Forbidden AI module import 'from {node.module}' detected in {py_file}"
-                    )
+                    _assert_clean_import(alias.name, py_file)
+            elif isinstance(node, ast.ImportFrom) and node.module:
+                _assert_clean_import(node.module, py_file)
+                for alias in node.names:
+                    _assert_clean_import(f"{node.module}.{alias.name}", py_file)
 
-    print(f"\n[TC-SYS-004] Zero AI audit passed: {len(python_files)} Python source files audited with 0 AI dependencies.")
+    # 3. Runtime Isolation Verification: V1 workflows never invoke AIProvider
+    ai_calls = {"count": 0}
+
+    def _spy_raising_provider(*args, **kwargs):
+        ai_calls["count"] += 1
+        raise RuntimeError("AIProvider must never be invoked during V1 workflows.")
+
+    monkeypatch.setattr(
+        "backend.services.ai_triage_service.get_ai_provider",
+        _spy_raising_provider,
+    )
+
+    reporter = make_user(username="sys004_rep", role=UserRole.REPORTER)
+    qa_user = make_user(username="sys004_qa", role=UserRole.QA_TRIAGE)
+    developer = make_user(username="sys004_dev", role=UserRole.DEVELOPER)
+
+    for idx, ai_enabled_flag in enumerate((False, True), start=1):
+        monkeypatch.setattr(settings, "AI_ENABLED", ai_enabled_flag)
+
+        create_res = client.post(
+            "/api/v1/defects",
+            json={
+                "title": f"V1 isolation defect lifecycle verification run {idx}",
+                "description": "Verifying core V1 workflow independence from AI modules and providers.",
+                "steps_to_reproduce": "1. Create defect.\n2. Triage manually.\n3. Resolve and close.",
+                "expected_result": "Full V1 workflow completes without touching AI.",
+                "actual_result": "Full V1 workflow executes deterministically.",
+                "environment": "Windows 11 / Chrome 124 / Staging",
+                "module": "SystemCore",
+                "severity": DefectSeverity.MAJOR.value,
+                "priority": DefectPriority.P2.value,
+            },
+            headers=auth_headers(reporter),
+        )
+        assert create_res.status_code == 201
+        d_id = create_res.json()["id"]
+
+        assert (
+            client.put(
+                f"/api/v1/defects/{d_id}",
+                json={
+                    "description": "Updated V1 description confirming zero AI runtime calls during edit.",
+                    "version": 1,
+                },
+                headers=auth_headers(reporter),
+            ).status_code
+            == 200
+        )
+        assert (
+            client.get(
+                f"/api/v1/defects/{d_id}/validate-evidence",
+                headers=auth_headers(qa_user),
+            ).status_code
+            == 200
+        )
+        assert (
+            client.post(
+                f"/api/v1/defects/{d_id}/triage",
+                json={"version": 2},
+                headers=auth_headers(qa_user),
+            ).status_code
+            == 200
+        )
+        assert (
+            client.post(
+                f"/api/v1/defects/{d_id}/assign",
+                json={"assignee_id": developer.id, "version": 3},
+                headers=auth_headers(qa_user),
+            ).status_code
+            == 200
+        )
+        assert (
+            client.post(
+                f"/api/v1/defects/{d_id}/start-progress",
+                headers=auth_headers(developer),
+            ).status_code
+            == 200
+        )
+        assert (
+            client.post(
+                f"/api/v1/defects/{d_id}/resolve",
+                json={
+                    "root_cause": "Verified isolated synchronous service execution path.",
+                    "resolution_notes": "Confirmed deterministic V1 execution.",
+                    "fix_reference": "commit:v1-iso-check",
+                    "version": 5,
+                },
+                headers=auth_headers(developer),
+            ).status_code
+            == 200
+        )
+        assert (
+            client.post(
+                f"/api/v1/defects/{d_id}/retest",
+                headers=auth_headers(qa_user),
+            ).status_code
+            == 200
+        )
+        assert (
+            client.post(
+                f"/api/v1/defects/{d_id}/close",
+                json={
+                    "verification_notes": "Verified V1 closure succeeds cleanly with zero AI calls.",
+                    "version": 7,
+                },
+                headers=auth_headers(qa_user),
+            ).status_code
+            == 200
+        )
+        assert (
+            client.get(
+                f"/api/v1/defects?id={d_id}",
+                headers=auth_headers(reporter),
+            ).status_code
+            == 200
+        )
+        assert (
+            client.get(
+                f"/api/v1/defects/{d_id}/history",
+                headers=auth_headers(reporter),
+            ).status_code
+            == 200
+        )
+
+    assert ai_calls["count"] == 0, "V1 endpoints must never invoke AIProvider"

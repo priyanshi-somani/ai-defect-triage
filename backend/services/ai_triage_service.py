@@ -10,10 +10,12 @@ Addresses Requirements:
 """
 
 from datetime import datetime, timezone
+import json
 import logging
 from typing import Dict, List, Optional
 
 from fastapi import HTTPException, status
+import httpx
 from pydantic import ValidationError
 from sqlalchemy.orm import Session
 
@@ -36,7 +38,7 @@ from backend.models.enums import (
 )
 from backend.models.history import DefectHistory
 from backend.models.user import User
-from backend.schemas.ai import AITriageInput
+from backend.schemas.ai import AIProviderTriageOutput, AITriageInput
 from backend.schemas.ai_triage import (
     AIRecommendationDecisionRequest,
     AIRecommendationDecisionResponse,
@@ -46,6 +48,7 @@ from backend.schemas.ai_triage import (
 )
 from backend.schemas.defect import DefectResponse, DefectUpdate
 from backend.services.defect_service import ConcurrencyConflictError, DefectService
+from backend.services.sanitization_service import SanitizationService
 
 logger = logging.getLogger("ai.triage.service")
 
@@ -114,12 +117,13 @@ class AITriageService:
                 detail=str(exc),
             ) from exc
         except AIProviderConfigurationError as exc:
+            logger.warning("AI_TRIAGE_CONFIG_ERROR: %s", type(exc).__name__)
             raise HTTPException(
-                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail=str(exc),
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail="AI provider configuration is invalid or incomplete.",
             ) from exc
 
-        payload = AITriageInput(
+        raw_payload = AITriageInput(
             defect_id=defect.id,
             title=defect.title,
             description=defect.description,
@@ -129,18 +133,61 @@ class AITriageService:
             environment=defect.environment,
             module=defect.module,
         )
+        sanitized_payload, sanitization_meta = SanitizationService.sanitize_triage_input(
+            raw_payload
+        )
 
+        # Provider boundary is untrusted: constrain error mapping strictly to provider
+        # invocation and output schema validation so internal DB bugs are never masked.
         try:
-            output = provider.analyze_triage(payload)
+            raw_output = provider.analyze_triage(sanitized_payload)
+            if isinstance(raw_output, str):
+                try:
+                    parsed_output = json.loads(raw_output)
+                except ValueError as exc:
+                    raise AIProviderResponseError(
+                        "AI provider returned malformed JSON."
+                    ) from exc
+                output = AIProviderTriageOutput.model_validate(parsed_output)
+            else:
+                output = AIProviderTriageOutput.model_validate(raw_output)
         except AIProviderTimeoutError as exc:
+            logger.warning(
+                "AI_TRIAGE_TIMEOUT: defect_id='%s' provider='%s'",
+                defect.id,
+                provider.provider_name,
+            )
             raise HTTPException(
                 status_code=status.HTTP_504_GATEWAY_TIMEOUT,
-                detail=str(exc),
+                detail="AI provider request timed out.",
             ) from exc
-        except (AIProviderResponseError, AIProviderError) as exc:
+        except (
+            AIProviderConfigurationError,
+            AIProviderResponseError,
+            AIProviderError,
+            ValidationError,
+            httpx.HTTPError,
+        ) as exc:
+            logger.warning(
+                "AI_TRIAGE_PROVIDER_ERROR: defect_id='%s' provider='%s' error_type='%s'",
+                defect.id,
+                provider.provider_name,
+                type(exc).__name__,
+            )
             raise HTTPException(
                 status_code=status.HTTP_502_BAD_GATEWAY,
-                detail=str(exc),
+                detail="AI provider returned an invalid response or upstream failure.",
+            ) from exc
+        except Exception as exc:
+            logger.warning(
+                "AI_TRIAGE_PROVIDER_UNEXPECTED_ERROR: defect_id='%s' provider='%s' error_type='%s'",
+                defect.id,
+                provider.provider_name,
+                type(exc).__name__,
+            )
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail="AI provider invocation failed unexpectedly.",
             ) from exc
 
         recommendation = AIRecommendation(
@@ -155,6 +202,7 @@ class AITriageService:
             provider=provider.provider_name,
             model=provider.model_name,
             status=RecommendationStatus.PENDING.value,
+            sanitized_payload_meta=sanitization_meta,
             raw_response_meta=(
                 {"rationale": output.rationale} if output.rationale is not None else None
             ),
