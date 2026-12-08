@@ -91,7 +91,7 @@ def test_v2_config_defaults_and_alembic_alignment(monkeypatch):
         monkeypatch.delenv(env_var, raising=False)
 
     default_settings = Settings(_env_file=None)
-    assert default_settings.VERSION == "2.0.0-dev"
+    assert default_settings.VERSION == "2.0.0"
     assert default_settings.AI_ENABLED is False
     assert default_settings.AI_PROVIDER == "mock"
     assert default_settings.GEMINI_API_KEY is None
@@ -115,7 +115,7 @@ def test_v2_config_environment_overrides(monkeypatch):
     monkeypatch.setenv("AI_DUPLICATE_THRESHOLD", "0.42")
 
     custom = Settings(_env_file=None)
-    assert custom.VERSION == "2.0.0-dev"
+    assert custom.VERSION == "2.0.0"
     assert custom.AI_ENABLED is True
     assert custom.AI_PROVIDER == "gemini"
     assert custom.GEMINI_API_KEY == "test-only-placeholder-key"

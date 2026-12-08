@@ -4,13 +4,14 @@
 **Project Name:** AI-Assisted Bug Triage & Defect Management System  
 **Document Reference:** `docs/testing/test-environment.md`  
 **Baseline Lock Snapshot:** [requirements-v2-lock.txt](requirements-v2-lock.txt)  
-**Verified Baseline:** `v1.0.0` (Commit `04d7746f3edb35707d6262de03435e5655bbd1e9`)
+**V1 Verified Baseline:** `v1.0.0` (Commit `04d7746f3edb35707d6262de03435e5655bbd1e9`)  
+**V2 Final Verification Date:** December 8, 2026 (Issue #39, `VERSION="2.0.0"`)
 
 ---
 
 ## 1. Host OS, Hardware & Runtime Versions
 
-All values below were captured directly from the active `.venv` execution environment (not inferred from `requirements.txt` minimum bounds).
+All values below were captured directly from the active `.venv` execution environment on December 8, 2026 (not inferred from `requirements.txt` minimum bounds).
 
 | Component | Exact Observed Value | Capture Command / Source |
 | :--- | :--- | :--- |
