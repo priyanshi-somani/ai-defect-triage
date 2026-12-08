@@ -3,7 +3,7 @@
 **Course:** CISC 594 – Software Testing Principles & Techniques (Harrisburg University)  
 **Project Name:** AI-Assisted Bug Triage & Defect Management System  
 **Document Reference:** `docs/v2-issue-backlog.md`  
-**Version:** 2.0 (Issue #33 Planning Baseline)
+**Version:** 2.0 (Completed — Issues #33 through #39)
 
 ---
 
@@ -21,13 +21,13 @@ The seven formal Version 2 GitHub Issues are numbered **#33 through #39**.
 
 | GitHub Issue # | Issue Title | Branch | Status |
 | :---: | :--- | :--- | :---: |
-| **#33** | V2 Requirements, Test Planning, Environment Baseline and Traceability | `docs/33-v2-requirements-and-traceability` | **In Progress** |
-| **#34** | V2 AI Data Models, Provider Abstraction and Migrations | `feature/34-v2-ai-models-and-provider` | **Planned** |
-| **#35** | V2 Duplicate Detection and Human Confirmation | `feature/35-v2-duplicate-detection` | **Planned** |
-| **#36** | V2 AI-Assisted Triage and Human Oversight | `feature/36-v2-advisory-triage-oversight` | **Planned** |
-| **#37** | V2 AI Guardrails, Privacy and Failure Recovery | `feature/37-v2-guardrails-privacy-resiliency` | **Planned** |
-| **#38** | V2 Evaluation Dataset and Metrics | `test/38-v2-evaluation-harness` | **Planned** |
-| **#39** | V2 System Testing, Regression Verification and `v2.0.0` Release | `test/39-v2-system-testing-and-release` | **Planned** |
+| **#33** | V2 Requirements, Test Planning, Environment Baseline and Traceability | `docs/33-v2-requirements-and-traceability` | **Completed (Merged)** |
+| **#34** | V2 AI Data Models, Provider Abstraction and Migrations | `feature/34-v2-ai-models-and-provider` | **Completed (Merged)** |
+| **#35** | V2 Duplicate Detection and Human Confirmation | `feature/35-v2-duplicate-detection` | **Completed (Merged)** |
+| **#36** | V2 AI-Assisted Triage and Human Oversight | `feature/36-v2-advisory-triage-oversight` | **Completed (Merged)** |
+| **#37** | V2 AI Guardrails, Privacy and Failure Recovery | `feature/37-v2-guardrails-privacy-resiliency` | **Completed (Merged)** |
+| **#38** | V2 Evaluation Dataset and Metrics | `test/38-v2-evaluation-harness` | **Completed (Merged)** |
+| **#39** | V2 System Testing, Regression Verification and `v2.0.0` Release | `test/39-v2-system-testing-and-release` | **Completed (Ready for PR & `v2.0.0` Tag)** |
 
 ---
 
