@@ -15,7 +15,7 @@ from datetime import datetime, timezone
 import logging
 import math
 import re
-from typing import Dict, Iterable, List, Optional, Set, Tuple
+from typing import Any, Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
@@ -301,6 +301,70 @@ class DuplicateDetectionService:
         )
 
     @classmethod
+    def score_candidates_against_corpus(
+        cls,
+        source: Any,
+        candidates: Iterable[Any],
+        corpus: Sequence[Any],
+        threshold: Optional[float] = None,
+    ) -> List[Tuple[Any, float, Dict]]:
+        """Score candidate defects against a source defect using corpus-wide TF-IDF."""
+        effective_threshold = (
+            threshold if threshold is not None else settings.AI_DUPLICATE_THRESHOLD
+        )
+        weighted_tokens_by_id: Dict[str, List[str]] = {}
+        unique_tokens_by_id: Dict[str, Set[str]] = {}
+        codes_by_id: Dict[str, Set[str]] = {}
+
+        corpus_items = list(corpus)
+        for item in corpus_items:
+            weighted, unique = cls.extract_weighted_tokens(item)
+            weighted_tokens_by_id[item.id] = weighted
+            unique_tokens_by_id[item.id] = unique
+            codes_by_id[item.id] = cls.extract_error_codes(item)
+
+        idf = cls.compute_corpus_idf(weighted_tokens_by_id)
+        vectors_by_id = {
+            item.id: cls.build_tfidf_vector(weighted_tokens_by_id[item.id], idf)
+            for item in corpus_items
+        }
+
+        scored: List[Tuple[Any, float, Dict]] = []
+        for candidate in candidates:
+            score, explanation = cls.score_pair(
+                source=source,
+                candidate=candidate,
+                source_vec=vectors_by_id[source.id],
+                candidate_vec=vectors_by_id[candidate.id],
+                source_unique_tokens=unique_tokens_by_id[source.id],
+                candidate_unique_tokens=unique_tokens_by_id[candidate.id],
+                source_codes=codes_by_id[source.id],
+                candidate_codes=codes_by_id[candidate.id],
+                threshold=effective_threshold,
+            )
+            scored.append((candidate, score, explanation))
+
+        return scored
+
+    @classmethod
+    def score_candidate_pair(
+        cls,
+        source: Any,
+        candidate: Any,
+        corpus: Sequence[Any],
+        threshold: Optional[float] = None,
+    ) -> Tuple[float, Dict]:
+        """Public single-pair scoring entry point reusing production corpus TF-IDF logic."""
+        scored = cls.score_candidates_against_corpus(
+            source=source,
+            candidates=[candidate],
+            corpus=corpus,
+            threshold=threshold,
+        )
+        _, score, explanation = scored[0]
+        return score, explanation
+
+    @classmethod
     def analyze_duplicates(
         cls,
         db: Session,
@@ -325,35 +389,12 @@ class DuplicateDetectionService:
         other_defects = [d for d in all_defects if d.id != source_defect.id]
         total_evaluated = len(other_defects)
 
-        weighted_tokens_by_id: Dict[str, List[str]] = {}
-        unique_tokens_by_id: Dict[str, Set[str]] = {}
-        codes_by_id: Dict[str, Set[str]] = {}
-        for item in all_defects:
-            weighted, unique = cls.extract_weighted_tokens(item)
-            weighted_tokens_by_id[item.id] = weighted
-            unique_tokens_by_id[item.id] = unique
-            codes_by_id[item.id] = cls.extract_error_codes(item)
-
-        idf = cls.compute_corpus_idf(weighted_tokens_by_id)
-        vectors_by_id = {
-            item.id: cls.build_tfidf_vector(weighted_tokens_by_id[item.id], idf)
-            for item in all_defects
-        }
-
-        scored: List[Tuple[Defect, float, Dict]] = []
-        for candidate in other_defects:
-            score, explanation = cls.score_pair(
-                source=source_defect,
-                candidate=candidate,
-                source_vec=vectors_by_id[source_defect.id],
-                candidate_vec=vectors_by_id[candidate.id],
-                source_unique_tokens=unique_tokens_by_id[source_defect.id],
-                candidate_unique_tokens=unique_tokens_by_id[candidate.id],
-                source_codes=codes_by_id[source_defect.id],
-                candidate_codes=codes_by_id[candidate.id],
-                threshold=effective_threshold,
-            )
-            scored.append((candidate, score, explanation))
+        scored = cls.score_candidates_against_corpus(
+            source=source_defect,
+            candidates=other_defects,
+            corpus=all_defects,
+            threshold=effective_threshold,
+        )
 
         scored.sort(key=lambda item: (-item[1], item[0].id))
         top_results = scored[:effective_top_n]
