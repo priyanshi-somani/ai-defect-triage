@@ -10,6 +10,7 @@ from backend.services.evidence_validation_service import (
 from backend.services.workflow_service import WorkflowService
 from backend.services.duplicate_detection_service import DuplicateDetectionService
 from backend.services.ai_triage_service import AITriageService
+from backend.services.sanitization_service import SanitizationService
 
 __all__ = [
     "AuthService",
@@ -19,4 +20,5 @@ __all__ = [
     "WorkflowService",
     "DuplicateDetectionService",
     "AITriageService",
+    "SanitizationService",
 ]
